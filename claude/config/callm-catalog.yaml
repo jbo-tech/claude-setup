@@ -1,0 +1,142 @@
+# callm global catalog. A project's callm.yaml overrides entries by name.
+# Tags used by the skills:
+#   sparring      - usable by /sparring (API, answers only)
+#   panel         - default set for "ask all" in /sparring (one per family)
+#   sparring-cli  - opencode models for sparring; always called with --mode read_only
+#   delegate      - /delegate routes (opencode, write mode)
+
+models:
+  # --- API models (from the former llm-sparring config) -----------------------
+  gpt-5.5:
+    transport: openai_compat
+    provider: openai
+    model: gpt-5.5-2026-04-23
+    tags: [sparring]
+  gpt-5.4-mini:
+    transport: openai_compat
+    provider: openai
+    model: gpt-5.4-mini
+    tags: [sparring, panel]
+  gpt-4o-mini:
+    transport: openai_compat
+    provider: openai
+    model: gpt-4o-mini
+    tags: [sparring]
+  gemini-3-flash:
+    transport: openai_compat
+    provider: google
+    model: gemini-3-flash-preview
+    tags: [sparring, panel]
+  mistral-medium:
+    transport: openai_compat
+    provider: mistral
+    model: mistral-medium-latest
+    tags: [sparring, panel]
+  mistral-small:
+    transport: openai_compat
+    provider: mistral
+    model: mistral-small-latest
+    tags: [sparring]
+  deepseek-v4-pro:
+    transport: openai_compat
+    provider: deepseek
+    model: deepseek-v4-pro
+    tags: [sparring, panel]
+  deepseek-flash:
+    transport: openai_compat
+    provider: deepseek
+    model: deepseek-v4-flash
+    tags: [sparring]
+  grok:
+    transport: openai_compat
+    provider: xai
+    model: grok-latest
+    tags: [sparring, panel]
+  kimi-k2.6:
+    transport: openai_compat
+    provider: moonshot
+    model: kimi-k2.6
+    tags: [sparring, panel]
+  or-zai-glm:
+    transport: openai_compat
+    provider: openrouter
+    model: z-ai/glm-5.2
+    tags: [sparring]
+  or-qwen:
+    transport: openai_compat
+    provider: openrouter
+    model: qwen/qwen3.7-plus
+    tags: [sparring]
+  or-minimax:
+    transport: openai_compat
+    provider: openrouter
+    model: minimax/minimax-m3
+    tags: [sparring]
+  or-gemma-4:
+    transport: openai_compat
+    provider: openrouter
+    model: google/gemma-4-31b-it:free
+    tags: [sparring]
+  phi-4-local:
+    transport: openai_compat
+    provider: ollama
+    model: phi4-mini-reasoning
+    tags: [local]
+
+  # --- opencode models for sparring (read-only) -------------------------------
+  oc-glm:
+    transport: opencode
+    model: opencode-go/glm-5.3
+    timeout: 600
+    tags: [sparring-cli]
+  oc-kimi:
+    transport: opencode
+    model: opencode-go/kimi-k3.1-pro
+    timeout: 600
+    tags: [sparring-cli]
+  # DeepSeek models are hosted outside the EU/US: opencode-go refuses them
+  # unless the account allows the "Global" region.
+  oc-gpt:
+    transport: opencode
+    model: opencode-go/gpt-5.6-luna
+    timeout: 600
+    tags: [sparring-cli]
+  oc-qwen:
+    transport: opencode
+    model: opencode-go/qwen3.8-max
+    timeout: 600
+    tags: [sparring-cli]
+
+  # --- /delegate routes (from the former delegate.yaml) -----------------------
+  delegate-default:
+    transport: opencode
+    model: opencode-go/qwen3.8-max
+    timeout: 900
+    tags: [delegate]
+    description: "medium tier, general tasks"
+  delegate-coding:
+    transport: opencode
+    model: opencode-go/kimi-k2.7-code
+    timeout: 900
+    tags: [delegate]
+    description: "easy tier, bounded edits"
+  delegate-python:
+    transport: opencode
+    model: opencode-go/minimax-m3
+    timeout: 900
+    tags: [delegate]
+    description: "complex tier, algorithms and ML, correctness-sensitive"
+  delegate-architecture:
+    transport: opencode
+    model: opencode-go/glm-5.3
+    timeout: 900
+    tags: [delegate]
+    description: "complex tier, architecture and brainstorming"
+  delegate-marketing:
+    transport: opencode
+    # deepseek-v4.1-flash is hosted outside the EU/US: opencode-go refuses it
+    # unless the account allows the "Global" region.
+    model: opencode-go/gemini-4-argon
+    timeout: 900
+    tags: [delegate]
+    description: "medium tier, prose quality"

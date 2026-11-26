@@ -6,7 +6,7 @@ what already exists on disk and reports three kinds:
 
   1. Subagent spawns that failed outright.
   2. Tasks that had to be spawned more than once.
-  3. Delegations that exited non-zero (timeout, crash, refusal).
+  3. Delegations whose callm status is not ok or tool_use (timeout, crash, refusal).
 
 It is read-only: it never writes or modifies a file. Intended to be run as the first,
 mechanical step of `/retro` §7, before the subjective pass.
@@ -24,10 +24,19 @@ import os
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
-DELEGATE_LOG = Path.home() / ".local" / "share" / "claude-code" / "delegate-runs.jsonl"
+
+_CALLM_STATE_DIR = os.environ.get("CALLM_STATE_DIR")
+_XDG_STATE_HOME = os.environ.get("XDG_STATE_HOME")
+if _CALLM_STATE_DIR:
+    DELEGATE_LOG = Path(_CALLM_STATE_DIR) / "runs.jsonl"
+elif _XDG_STATE_HOME:
+    DELEGATE_LOG = Path(_XDG_STATE_HOME) / "callm" / "runs.jsonl"
+else:
+    DELEGATE_LOG = Path.home() / ".local" / "state" / "callm" / "runs.jsonl"
 
 # Substrings that mark a tool result as a failure, matched case-insensitively.
 FAILURE_MARKERS = ("cannot ", "error", "failed", "not a git repository")
@@ -108,7 +117,7 @@ def read_session(path: Path) -> list[dict]:
 
 
 def read_delegations(workdir: Path, cutoff: float) -> list[dict]:
-    """Return delegation runs for this workdir that exited non-zero."""
+    """Return delegation runs for this workdir that did not succeed."""
     if not DELEGATE_LOG.exists():
         return []
 
@@ -119,13 +128,15 @@ def read_delegations(workdir: Path, cutoff: float) -> list[dict]:
                 run = json.loads(line)
             except (json.JSONDecodeError, ValueError):
                 continue
-            if run.get("exit_code") in (0, None):
+            if run.get("caller") != "delegate":
+                continue
+            if run.get("status") in ("ok", "tool_use"):
                 continue
             if workdir and run.get("workdir") != str(workdir.resolve()):
                 continue
-            stamp = (run.get("timestamp") or "").replace("Z", "+00:00")
+            stamp = (run.get("ts") or "").replace("Z", "+00:00")
             try:
-                if time.mktime(time.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")) < cutoff:
+                if datetime.fromisoformat(stamp).timestamp() < cutoff:
                     continue
             except ValueError:
                 pass  # an unparseable timestamp is reported rather than dropped
@@ -193,9 +204,10 @@ def main() -> int:
     if not delegations:
         print("None.\n")
     for run in delegations:
-        print(f"{run.get('timestamp', '?')}  {run.get('backend')} / {run.get('model')}")
-        print(f"    exit {run.get('exit_code')} after {run.get('duration_secs')}s, "
-              f"{run.get('files_changed')} files changed\n")
+        print(f"{run.get('ts', '?')}  {run.get('name')} / {run.get('model')}")
+        print(f"    {run.get('status')} after {run.get('duration_s')}s, "
+              f"{len(run.get('files_changed') or [])} files changed: {run.get('error')}")
+        print()
 
     print("## Summary\n")
     print(f"session files read   : {len(files)}")

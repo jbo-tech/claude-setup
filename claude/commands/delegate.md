@@ -14,8 +14,8 @@ Delegate implementation tasks to a cheaper coding agent. You orchestrate (decomp
 /delegate [--backend <name>] [--task <type>] <instruction>
 ```
 
-- `--backend vibe` or `--backend opencode` forces a specific backend
-- Without `--backend`, the script picks the first enabled backend by priority
+- `--backend <name>` forces a specific catalog entry from `~/.config/callm/catalog.yaml`
+- Without `--backend`, `--task <type>` routes to `delegate-<type>` (or `delegate-default` when omitted)
 - `--task` is chosen by Claude from the table below — you never need to type it
 
 ## Explicit invocation overrides the gate
@@ -62,11 +62,11 @@ Before running the script, pick the right `--task` flag based on context:
 
 | Context | `--task` | Model used | Tier |
 |---|---|---|---|
-| Python files, data scripts, ML code | `python` | MiniMax M3 (alt GLM-5.1) | complex |
-| Architecture, brainstorming | `architecture` | GLM-5.3 | complex |
-| Simple edits in any other language | `coding` | Kimi K2.7-code | easy |
-| README, docs, copywriting, descriptions | `marketing` | DeepSeek V4.1-Flash | medium |
-| Complex / multi-file / unclear | _(omit)_ | Qwen3.7-Max (alt vibe / Mistral Medium 3.5) | medium |
+| Python files, data scripts, ML code | `python` | `opencode-go/minimax-m3` | complex |
+| Architecture, brainstorming | `architecture` | `opencode-go/glm-5.3` | complex |
+| Simple edits in any other language | `coding` | `opencode-go/kimi-k2.7-code` | easy |
+| README, docs, copywriting, descriptions | `marketing` | `opencode-go/gemini-4-argon` | medium |
+| Complex / multi-file / unclear | _(omit)_ | `opencode-go/qwen3.8-max` | medium |
 
 When in doubt, omit `--task` — the default generalist backend handles all cases.
 
@@ -78,19 +78,22 @@ Run the delegate script:
 ~/.claude/scripts/delegate.sh [--task <type>] <workdir> "<prompt>" [timeout]
 ```
 
-- `--task`: optional — routes to the specialized backend for that type
+- `--task`: optional — maps to the `delegate-<type>` entry in `~/.config/callm/catalog.yaml`
 - `workdir`: the project root (usually the current working directory)
 - `prompt`: the focused instruction for the delegate agent
-- `timeout`: optional, in seconds (default: from config)
+- `timeout`: optional, in seconds (default: per catalog entry, 900 s for delegate routes)
 
-The script selects the best available backend matching the task (by priority in `~/.config/claude-code/delegate.yaml`). Falls back to untagged generalist backends if no task-specific one is found.
+The script routes through `callm` (`~/.config/callm/catalog.yaml`): `--task <type>` maps to `delegate-<type>`, omitting `--task` maps to `delegate-default`, and `--backend <name>` passes any catalog name as-is.
+`callm` must be installed (`uv tool install 'callm[api,cli] @ git+https://github.com/jbo-tech/callm'`).
 
 ### Step 4 — Review
 
 After the script returns, read the output. It includes:
-- Backend used and model
-- Exit code and duration
-- `git diff --stat` showing changed files
+- The agent's final report
+- `Status | Duration | Files changed` (files the run created, modified, or deleted), plus an optional `Error:` line
+- `Usage: subscription | N tokens` (or `$cost | N tokens` for token-billed models)
+- Model and session ID
+- `git status --short` in the working directory
 
 If exit code is 0 and the diff looks reasonable:
 1. Run `git diff` to inspect the actual changes
@@ -107,31 +110,21 @@ If exit code is any other non-zero value:
 
 ## Usage tracking
 
-Every run is logged to `~/.local/share/claude-code/delegate-runs.jsonl`, one
-JSON line per delegation. After the backend finishes, `delegate.sh` reads the
-backend's **own** session logs to record real metrics — it does not re-estimate:
+`callm` logs one JSON line per run to the project's `journal:` path when the project has a `callm.yaml` declaring it, or to `~/.local/state/callm/runs.jsonl` otherwise. Delegate lines carry `caller: "delegate"` and `task`. Metrics come directly from `opencode`'s own session record by session ID; runs on the `opencode-go` subscription have `billing: "subscription"` and `cost: null`.
 
-- **Vibe CLI**: parsed from `~/.vibe/logs/session/<session>/meta.json`
-  (`session_cost`, prompt/completion tokens, `steps`).
-- **OpenCode**: parsed from `opencode export <session_id>`
-  (`info.cost`, `info.tokens`).
-
-Each log line carries: `input_tokens`, `output_tokens`, `total_tokens`,
-`cost`, `steps`, `session_id`, `session_dir`. Parsing is best-effort — if a
-backend exposes nothing, those fields are `null` and the run is still logged.
-
-The run output prints a one-line `[delegate] Usage: $cost | N tokens` summary.
-
-For the centralized view across all backends, run the dashboard:
+For the centralized usage summary across delegate runs, run the dashboard:
 
 ```bash
 python3 ~/.claude/scripts/delegate-status.py [--days N]
 ```
 
-This is also what `/delegate-status` surfaces. Correlation between a run and a
-backend session is by working directory + timestamp; it is reliable for
-sequential use, but concurrent delegations in the same directory may
-mis-attribute metrics.
+To list the delegate routes and check that their models still exist in `opencode`:
+
+```bash
+callm models --tag delegate --check
+```
+
+This is also what `/delegate-status` surfaces.
 
 ## Auto-mode
 

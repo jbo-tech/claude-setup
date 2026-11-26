@@ -107,17 +107,17 @@ wrapped — see [What was removed, and where it went](#what-was-removed-and-wher
 
 ### Delegate — task routing
 
-`/delegate` routes to a specialized backend based on task type. Claude injects `--task` automatically — no manual flag needed. Models use the **opencode-go** provider, ventilated by difficulty tier.
+`/delegate` routes to a specialized model based on task type, through [callm](https://github.com/jbo-tech/callm). Claude injects `--task` automatically — no manual flag needed. Models use the **opencode-go** provider, ventilated by difficulty tier.
 
 | `--task` | Model (tier) | Best for |
 |----------|-------|----------|
 | `coding` | kimi-k2.7-code (easy) | Simple, bounded edits in any language |
 | `python` | minimax-m3 (complex) | Python files, data scripts, ML code |
 | `architecture` | glm-5.3 (complex) | Architecture and brainstorming work |
-| `marketing` | deepseek-v4.1-flash (medium) | README, docs, copywriting |
-| _(omit)_ | qwen3.7-max (opencode) / mistral-medium-3.5 (vibe) | Complex / multi-file / unclear |
+| `marketing` | gemini-4-argon (medium) | README, docs, copywriting |
+| _(omit)_ | qwen3.8-max (medium) | Complex / multi-file / unclear |
 
-Backend config lives in `~/.config/claude-code/delegate.yaml`. Add or swap models without touching the skill. A run is killed after `default_timeout` (900 s); exit code 124 means the agent ran out of time, not that the task was too large — re-run with a longer timeout rather than splitting it.
+Routes are the `delegate-*` entries of the callm catalog, `~/.config/callm/catalog.yaml` (template: `claude/config/callm-catalog.yaml`). Add or swap models without touching the command; `callm models --tag delegate --check` says whether each model still exists. A run is killed after the entry's `timeout` (900 s); exit code 124 means the agent ran out of time, not that the task was too large — re-run with a longer timeout rather than splitting it.
 
 ## Workflow
 
@@ -234,9 +234,10 @@ start of a session: a restricted agent must not read `(Tools: All tools)`.
 | `infra-containers` | Dockerfiles, compose files, k8s manifests, systemd units — scoped by `paths` to those file types |
 | `provider-keys` | Centralized LLM provider key management (XDG config, `.env.example`, install section) |
 | `safe-penpot-writes` | Read-back discipline for the Penpot plugin API — the writes that fail silently ⚠ |
+| `sparring` | Multi-model sparring sessions through callm: ask, challenge with lenses, debrief — replaces the llm-sparring MCP server |
 | `security-review` | The security checklist `/code-review` does not carry — application code and infrastructure |
 
-**Seven, down from eight.** The `delegate` skill was folded into the `/delegate` command on
+**Eight.** `sparring` was added on 2026-11-27, replacing the llm-sparring MCP server. The `delegate` skill was folded into the `/delegate` command on
 2026-09-30: it existed only to trigger on relevance, and measurement showed that never happens here
 (see below). Its body — task routing, usage tracking, the briefing contract, the scope-lock rule —
 now lives in the command, which is the half that was actually used.

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Centralized usage dashboard for /delegate runs.
 
-Reads the append-only JSONL written by delegate.sh and prints a unified view
-of cost and tokens across every backend — the /delegate counterpart to
-llm-sparring's get_usage. Read-only; it never writes or mutates the log.
+Reads the append-only callm journal and prints a unified view of cost and
+tokens for the lines written by the delegate caller (the journal is shared
+with other callers, so everything else is ignored). Read-only; it never
+writes or mutates the journal.
 
-Tolerates legacy lines (pre-metrics) that lack token/cost fields: those
-contribute to run counts but not to cost/token totals.
+Tolerates runs without cost/token fields: those contribute to run counts
+but not to cost/token totals.
 
 Usage:
     delegate-status.py [--log <path>] [--days N]
@@ -20,11 +21,29 @@ import os
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-DEFAULT_LOG = os.path.expanduser("~/.local/share/claude-code/delegate-runs.jsonl")
+
+def default_log_path() -> str:
+    """Return the callm fallback journal path.
+
+    $CALLM_STATE_DIR wins, then $XDG_STATE_HOME/callm, then the default
+    user state directory.
+    """
+    state_dir = os.environ.get("CALLM_STATE_DIR")
+    if state_dir:
+        return os.path.join(state_dir, "runs.jsonl")
+
+    xdg_state = os.environ.get("XDG_STATE_HOME")
+    if xdg_state:
+        return os.path.join(xdg_state, "callm", "runs.jsonl")
+
+    return os.path.expanduser("~/.local/state/callm/runs.jsonl")
+
+
+DEFAULT_LOG = default_log_path()
 
 
 def _parse_ts(raw: str):
-    """Parse the ISO timestamp delegate.sh writes (UTC, trailing 'Z')."""
+    """Parse the ISO timestamp the journal writes (offset, or trailing 'Z')."""
     if not raw:
         return None
     try:
@@ -34,7 +53,7 @@ def _parse_ts(raw: str):
 
 
 def load_runs(log_path: str, days: int | None) -> list[dict]:
-    """Read the JSONL, one run per line, skipping malformed lines."""
+    """Read the JSONL, one run per line, skipping malformed and foreign lines."""
     if not os.path.exists(log_path):
         return []
 
@@ -52,8 +71,10 @@ def load_runs(log_path: str, days: int | None) -> list[dict]:
                 run = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if not isinstance(run, dict) or run.get("caller") != "delegate":
+                continue
             if cutoff is not None:
-                ts = _parse_ts(run.get("timestamp", ""))
+                ts = _parse_ts(run.get("ts", ""))
                 if ts is None or ts < cutoff:
                     continue
             runs.append(run)
@@ -66,31 +87,46 @@ def _num(value):
 
 
 def aggregate(runs: list[dict]) -> dict:
-    """Build totals and per-backend / per-day breakdowns."""
+    """Build totals and per-run / per-day breakdowns."""
     today = datetime.now(timezone.utc).date().isoformat()
 
-    totals = {"runs": 0, "cost": 0.0, "tokens": 0, "errors": 0, "priced_runs": 0}
+    totals = {
+        "runs": 0,
+        "cost": 0.0,
+        "tokens": 0,
+        "errors": 0,
+        "priced_runs": 0,
+        "subscription_runs": 0,
+    }
     daily_cost = defaultdict(float)
     by_backend = defaultdict(
         lambda: {"runs": 0, "cost": 0.0, "tokens": 0, "errors": 0}
     )
 
     for run in runs:
+        usage = run.get("usage") or {}
+        if not isinstance(usage, dict):
+            usage = {}
+
+        input_tokens = usage.get("input_tokens")
+        output_tokens = usage.get("output_tokens")
         cost = _num(run.get("cost"))
-        tokens = _num(run.get("total_tokens"))
-        is_error = run.get("exit_code") not in (0, None)
-        backend = run.get("backend") or "unknown"
+        tokens = _num(input_tokens) + _num(output_tokens)
+        is_error = run.get("status") not in ("ok", "tool_use")
+        name = run.get("name") or "unknown"
         model = run.get("model") or "default"
-        key = f"{backend} · {model}"
+        key = f"{name} · {model}"
 
         totals["runs"] += 1
         totals["cost"] += cost
         totals["tokens"] += tokens
         if is_error:
             totals["errors"] += 1
-        # A run is "priced" if the backend gave us real cost/token data.
-        if run.get("cost") is not None or run.get("total_tokens") is not None:
+        # A run is "priced" if it carries real cost or token data.
+        if run.get("cost") is not None or input_tokens is not None or output_tokens is not None:
             totals["priced_runs"] += 1
+        if run.get("billing") == "subscription":
+            totals["subscription_runs"] += 1
 
         b = by_backend[key]
         b["runs"] += 1
@@ -99,7 +135,7 @@ def aggregate(runs: list[dict]) -> dict:
         if is_error:
             b["errors"] += 1
 
-        ts = _parse_ts(run.get("timestamp", ""))
+        ts = _parse_ts(run.get("ts", ""))
         if ts is not None:
             daily_cost[ts.date().isoformat()] += cost
 
@@ -131,6 +167,11 @@ def render(agg: dict, scope_label: str) -> str:
     lines.append(f"  Tokens total: {t['tokens']:,}")
     if untracked:
         lines.append(f"  Untracked   : {untracked} run(s) without backend metrics")
+    if t["subscription_runs"]:
+        lines.append(
+            f"  Subscription: {t['subscription_runs']} run(s) on a flat subscription "
+            "(cost not priced)"
+        )
 
     lines.append("")
     lines.append("  By backend · model")

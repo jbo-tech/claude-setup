@@ -305,9 +305,9 @@ install_dir_dirs() {
 # Ces fichiers vivent dans ~/.config/ et sont modifiés par l'utilisateur.
 # On copie uniquement si le fichier n'existe pas déjà (pas d'écrasement).
 install_config_files() {
-  local config_dir="$HOME/.config/claude-code"
-  local src="$SOURCE/config/delegate.yaml"
-  local dst="$config_dir/delegate.yaml"
+  local config_dir="$HOME/.config/callm"
+  local src="$SOURCE/config/callm-catalog.yaml"
+  local dst="$config_dir/catalog.yaml"
   [ -f "$src" ] || return 0
   if [ -f "$dst" ]; then
     note "[config unchanged] $dst (already exists)"
@@ -333,6 +333,17 @@ check_ruff() {
     log "  pipx install ruff   # recommended"
     log "  uv tool install ruff"
     log "  pip install ruff"
+  fi
+}
+
+# --- Vérification de callm (backend des délégations) ---
+# command -v : vérifie si une commande existe dans le PATH (plus fiable que which)
+check_callm() {
+  if ! command -v callm >/dev/null 2>&1; then
+    log ""
+    log "Warning : callm not found in PATH."
+    log "/delegate and the sparring skill call it. Install with :"
+    log "  uv tool install 'callm[api,cli] @ git+https://github.com/jbo-tech/callm'"
   fi
 }
 
@@ -388,6 +399,7 @@ main() {
 
   install_config_files
   check_ruff
+  check_callm
   check_skill_deps
 
   log ""
