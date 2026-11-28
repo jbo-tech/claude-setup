@@ -30,6 +30,12 @@
   accept and silently discard it. Permissive defaults (pydantic's
   `extra="ignore"`, JSON parsers, YAML loaders) turn a human's edit into a
   no-op with green tests.
+- Write each fact in one place. When it belongs to another project or a
+  shared tool, point to it (its file, or a command that prints it) instead
+  of copying it: a copy drifts without anyone noticing. This applies to what
+  you write or read in the task at hand, not to projects you cannot see.
+- A capability a tool declares (a read-only mode, a permission, a flag) is
+  unproven until a test shows it holds. Test it before relying on it.
 
 ### Simplicity first
 - Minimum code that solves the problem. Nothing speculative.
