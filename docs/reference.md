@@ -418,6 +418,8 @@ which turns the delegation rule in `CLAUDE.md` from a paragraph into the shape o
 
 ### claude/scripts/
 - **`delegate.sh`** — `delegate.sh [--backend <name>] [--task <type>] <workdir> <prompt> [timeout]`.
+  The task → model choice lives only in the catalog; the routing tables in `/delegate` and the README
+  name tasks, never models (since 2026-11-28).
   Flags are position-independent. The callm name is `--backend` as given, else `delegate-<task>`,
   else `delegate-default`. Writes the prompt to a temp file (no shell injection), runs
   `callm run NAME --workdir … --prompt-file … --json --field caller=delegate --field task=…`

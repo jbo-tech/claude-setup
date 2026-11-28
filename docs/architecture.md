@@ -1,5 +1,5 @@
 ---
-generated_from_commit: cb978f5
+generated_from_commit: 6198cac
 generated_on: 2026-11-28
 ---
 
@@ -8,7 +8,7 @@ generated_on: 2026-11-28
 > Orientation doc, not a README. For the maintainer who steers this framework and needs to see
 > how it fits together. Usage/install lives in [`README.md`](../README.md).
 >
-> Generated at `cb978f5`. The only uncommitted change at that point was the owner's own edit of
+> Generated at `6198cac`. The only uncommitted change at that point was the owner's own edit of
 > `claude/settings.json`, which these docs do not depend on.
 
 ## What & why
@@ -155,6 +155,7 @@ Reviewer agents pair with a knowledge skill (`infra-expert` ↔ `infra-container
                                         ▼
                               ~/.local/state/callm/runs.jsonl   (or the project's journal: in callm.yaml)
                                         │                  │
+          (paths given by `callm journal --all`, never guessed by the readers)
                      delegate-status.py ┘                  └─ status not ok/tool_use
                      ──▶ /delegate-status                          ▼
    ~/.claude/projects/<slug>/*.jsonl ──▶ extract-defects.py ──▶ /retro §7 ──▶ _candidates.jsonl
@@ -212,7 +213,8 @@ orchestrator reads the diff.
   things the *repo owns* are symlinked. Respect this when adding new config.
 - **Usage tracking lives in callm**: one journal line per call, with tokens from the backend and
   a cost from LiteLLM's price table (API) or `null` on the opencode-go subscription. This repo only
-  reads the journal; it never computes a price.
+  reads the journal, at the paths `callm journal --all` prints; it never computes a price or
+  resolves a journal path itself.
 - **The installed tree is not a mirror — check it, both directions.** The symlink model makes the
   repo authoritative *for what it contains*, and says nothing about what else lives in `~/.claude/`.
   Two ways they diverge, both live today: an artifact created directly in `~/.claude/` is a plain
