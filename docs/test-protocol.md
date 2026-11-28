@@ -223,8 +223,8 @@ installer is designed to warn and continue.
 `Subscription` line counts those runs instead. An error is any status other than `ok` or
 `tool_use`. History starts on 2026-11-27; the pre-callm log was deleted on 2026-11-28.
 
-**Blind spot.** Only the global journal is read. A project whose `callm.yaml` declares `journal:`
-keeps its runs there, and they do not appear here.
+The journals read are the ones `callm journal --all` prints for the current directory: the
+project's own journal when its `callm.yaml` declares one, then the global one.
 
 *Trace:* `~/.local/state/callm/runs.jsonl` (the source), `/tmp/cs-check/delegate-status.txt`
 

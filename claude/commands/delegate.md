@@ -60,17 +60,17 @@ Break the user's request into a focused, self-contained prompt. The delegate age
 
 Before running the script, pick the right `--task` flag based on context:
 
-| Context | `--task` | Model used | Tier |
-|---|---|---|---|
-| Python files, data scripts, ML code | `python` | `opencode-go/minimax-m3` | complex |
-| Architecture, brainstorming | `architecture` | `opencode-go/glm-5.3` | complex |
-| Simple edits in any other language | `coding` | `opencode-go/kimi-k2.7-code` | easy |
-| README, docs, copywriting, descriptions | `marketing` | `opencode-go/deepseek-v4.1-flash` | medium |
-| Complex / multi-file / unclear | _(omit)_ | `opencode-go/qwen3.8-max` | medium |
+| Context | `--task` |
+|---|---|
+| Python files, data scripts, ML code | `python` |
+| Architecture, brainstorming | `architecture` |
+| Simple edits in any other language | `coding` |
+| README, docs, copywriting, descriptions | `marketing` |
+| Complex / multi-file / unclear | _(omit)_ |
 
-When in doubt, omit `--task` — the default generalist backend handles all cases.
+When in doubt, omit `--task` — the default generalist route handles all cases.
 
-Each row is a `delegate-<task>` entry of `~/.config/callm/catalog.yaml`, which owns the model: if this table and `callm models --tag delegate` disagree, the catalog is what runs. To add a task, add the entry there and a row here.
+Each row is a `delegate-<task>` entry of `~/.config/callm/catalog.yaml` (no `--task` is `delegate-default`). The catalog is the only place that names the model and its tier: `callm models --tag delegate` lists them. To add a task, add the entry there and a row here.
 
 ### Step 3 — Execute
 

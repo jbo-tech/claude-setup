@@ -48,21 +48,8 @@ for the mental model.
   server, Vibe was dropped because Mistral restricts external harness use from 2026-12-01, and
   sparring's opencode partners always run with `--mode read_only`. → *File:*
   `.claude/context/decisions.md`. *Question:* write it at the next `/retro`.
-- **The task → model mapping is recorded twice.** The catalog owns it (`delegate-<task>` entries,
-  with the tier in `description`), and `claude/commands/delegate.md` repeats the model in its routing
-  table so Claude can choose a task. The command now says the catalog wins when they disagree.
-  *Question:* drop the model column from the table and keep only context → task, so a model change
-  touches one file? → *Files:* `claude/commands/delegate.md`, `claude/config/callm-catalog.yaml`.
 
 **Known debt**
-- ⚠ **debt: the journal readers only read the global journal.** `delegate-status.py`,
-  `extract-defects.py` and the sparring skill's cost snippet all read
-  `~/.local/state/callm/runs.jsonl`. callm writes to a **project's** journal instead when that
-  project's `callm.yaml` declares `journal:`. In such a project, its delegations and sparring calls
-  vanish from `/delegate-status`, from `/retro` §7 and from the session cost, with nothing said.
-  No project declares a journal today, so the cost is latent. [→ scripts](#claudescripts)
-  → *Files:* the three readers. *Question:* teach them to also read the current project's journal
-  (`callm.yaml` → `journal:`), or document that a project journal is invisible to them?
 - ⚠ **debt: `settings.json` is shared by every project and this repo is public.** It is symlinked
   to `~/.claude/settings.json`, so anything written at user level lands here. On 2026-09-16 an
   `autoMode.environment` block describing another project arrived that way and was caught only by
@@ -243,8 +230,8 @@ for the mental model.
 > **Since the 2026-09-30 generation:** three debt items closed with the callm move. `delegate.sh`
 > now passes the run's exit code through (124 on a timeout, with a message saying the diff is
 > partial); Vibe's no-op is gone with Vibe; and metrics are tied to a run by opencode's session id
-> rather than by timestamp. One debt item is new, from the same move: the journal readers' blind
-> spot. The pre-callm history (`delegate-runs.jsonl`, 51 runs) and the old `delegate.yaml` were
+> rather than by timestamp. The journal readers ask `callm journal --all` for the paths since
+> 2026-11-28, so a project journal is no longer invisible to them. The pre-callm history (`delegate-runs.jsonl`, 51 runs) and the old `delegate.yaml` were
 > deleted on 2026-11-28.
 
 ---
@@ -371,8 +358,8 @@ Four carry more than guidance:
   `sparring` (every API partner) and `sparring-cli` (opencode agents that can read the project).
   Ten lenses in `lenses.md`, applied at challenge time, never on the first answer.
   ⚠ **Gotcha:** a `sparring-cli` partner must be called with `--mode read_only`; the skill says so,
-  and callm turns any file change during such a run into an error. ⚠ **debt:** the session-cost
-  snippet reads only the global journal — see the summary.
+  and callm turns any file change during such a run into an error. The session-cost snippet
+  asks `callm journal --all` for the journal paths.
 
 - **`agent-builder`** — creates agents from two templates (`expert-template.md`,
   `creative-template.md`). **Step 5** is the load-bearing part: an agent's allowlist is `tools:`,
@@ -446,8 +433,8 @@ which turns the delegation rule in `CLAUDE.md` from a paragraph into the shape o
 - **`delegate-status.py`** — `delegate-status.py [--log <path>] [--days N]`. Read-only aggregator of
   the callm journal's `caller=delegate` lines: run and error counts, cost (always $0 on the
   subscription, shown as a "Subscription" line), tokens, and a per-`name · model` breakdown.
-  Journal path: `$CALLM_STATE_DIR`, else `$XDG_STATE_HOME/callm`, else `~/.local/state/callm`.
-  ⚠ **debt:** never reads a project journal — see the summary.
+  Without `--log`, it reads every path `callm journal --all` prints for the current directory (the
+  project's journal, then the global one) and exits 1 if callm cannot answer.
 - **`extract-defects.py`** — `extract-defects.py [PATH ...] [--project PATH] [--days N]`.
   Read-only; it never writes. Reads Claude Code session transcripts (`~/.claude/projects/<slug>/
   *.jsonl`, the slug being the project's absolute path with `/` → `-`) plus the callm journal, and

@@ -109,15 +109,15 @@ wrapped — see [What was removed, and where it went](#what-was-removed-and-wher
 
 `/delegate` routes to a specialized model based on task type, through [callm](https://github.com/jbo-tech/callm). Claude injects `--task` automatically — no manual flag needed. Models use the **opencode-go** provider, ventilated by difficulty tier.
 
-| `--task` | Model (tier) | Best for |
-|----------|-------|----------|
-| `coding` | kimi-k2.7-code (easy) | Simple, bounded edits in any language |
-| `python` | minimax-m3 (complex) | Python files, data scripts, ML code |
-| `architecture` | glm-5.3 (complex) | Architecture and brainstorming work |
-| `marketing` | gemini-4-argon (medium) | README, docs, copywriting |
-| _(omit)_ | qwen3.8-max (medium) | Complex / multi-file / unclear |
+| `--task` | Best for |
+|----------|----------|
+| `coding` | Simple, bounded edits in any language |
+| `python` | Python files, data scripts, ML code |
+| `architecture` | Architecture and brainstorming work |
+| `marketing` | README, docs, copywriting |
+| _(omit)_ | Complex / multi-file / unclear |
 
-Routes are the `delegate-*` entries of the callm catalog, `~/.config/callm/catalog.yaml` (template: `claude/config/callm-catalog.yaml`). Add or swap models without touching the command; `callm models --tag delegate --check` says whether each model still exists. A run is killed after the entry's `timeout` (900 s); exit code 124 means the agent ran out of time, not that the task was too large — re-run with a longer timeout rather than splitting it.
+Each task is the `delegate-<task>` entry of the callm catalog, `~/.config/callm/catalog.yaml` (template: `claude/config/callm-catalog.yaml`), which alone names the model and its tier: `callm models --tag delegate` lists them. Add or swap models without touching the command; `callm models --tag delegate --check` says whether each model still exists. A run is killed after the entry's `timeout` (900 s); exit code 124 means the agent ran out of time, not that the task was too large — re-run with a longer timeout rather than splitting it.
 
 ## Workflow
 

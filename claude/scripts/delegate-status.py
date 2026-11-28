@@ -6,40 +6,60 @@ tokens for the lines written by the delegate caller (the journal is shared
 with other callers, so everything else is ignored). Read-only; it never
 writes or mutates the journal.
 
+The journal location is not guessed: `callm journal --all --project <dir>`
+is asked where the journal is (the project's journal when `callm.yaml`
+declares one, then the global one), and every file it reports is read.
+
 Tolerates runs without cost/token fields: those contribute to run counts
 but not to cost/token totals.
 
 Usage:
     delegate-status.py [--log <path>] [--days N]
 
+    --log <path>   read only this journal file instead of asking callm
     --days N   only aggregate runs from the last N days (default: all)
 """
 
 import argparse
 import json
 import os
+import subprocess
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 
-def default_log_path() -> str:
-    """Return the callm fallback journal path.
+def journal_paths(project: Path) -> list[str]:
+    """Ask callm where the journal is and return the paths it reports.
 
-    $CALLM_STATE_DIR wins, then $XDG_STATE_HOME/callm, then the default
-    user state directory.
+    `callm journal --all --project <project>` prints the project's journal
+    (when `callm.yaml` declares one) and then the global journal, one path
+    per line. A missing callm or an invalid catalog is fatal here: the
+    dashboard cannot report anything without knowing the journal.
     """
-    state_dir = os.environ.get("CALLM_STATE_DIR")
-    if state_dir:
-        return os.path.join(state_dir, "runs.jsonl")
+    try:
+        proc = subprocess.run(
+            ["callm", "journal", "--all", "--project", str(project)],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        print(
+            "delegate-status: cannot locate the callm journal: callm not found",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
-    xdg_state = os.environ.get("XDG_STATE_HOME")
-    if xdg_state:
-        return os.path.join(xdg_state, "callm", "runs.jsonl")
+    if proc.returncode != 0:
+        reason = (proc.stderr or "").strip() or f"callm exited with {proc.returncode}"
+        print(
+            f"delegate-status: cannot locate the callm journal: {reason}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
-    return os.path.expanduser("~/.local/state/callm/runs.jsonl")
-
-
-DEFAULT_LOG = default_log_path()
+    return [line for line in proc.stdout.splitlines() if line.strip()]
 
 
 def _parse_ts(raw: str):
@@ -191,13 +211,24 @@ def render(agg: dict, scope_label: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Delegate usage dashboard")
-    parser.add_argument("--log", default=DEFAULT_LOG, help="path to the JSONL log")
+    parser.add_argument(
+        "--log",
+        default=None,
+        help="read only this JSONL journal file (default: every journal callm reports)",
+    )
     parser.add_argument(
         "--days", type=int, default=None, help="only count the last N days"
     )
     args = parser.parse_args()
 
-    runs = load_runs(args.log, args.days)
+    if args.log:
+        logs = [args.log]
+    else:
+        logs = journal_paths(Path.cwd())
+
+    runs = []
+    for log in logs:
+        runs.extend(load_runs(log, args.days))
     agg = aggregate(runs)
     scope = f"last {args.days}d" if args.days else "all time"
     print(render(agg, scope))

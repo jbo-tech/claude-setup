@@ -8,6 +8,10 @@ what already exists on disk and reports three kinds:
   2. Tasks that had to be spawned more than once.
   3. Delegations whose callm status is not ok or tool_use (timeout, crash, refusal).
 
+The callm journal is not guessed: `callm journal --all --project <dir>` is
+asked where it is (the project's journal when `callm.yaml` declares one,
+then the global one) and every file it reports is read.
+
 It is read-only: it never writes or modifies a file. Intended to be run as the first,
 mechanical step of `/retro` §7, before the subjective pass.
 
@@ -22,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -29,20 +34,37 @@ from pathlib import Path
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 
-_CALLM_STATE_DIR = os.environ.get("CALLM_STATE_DIR")
-_XDG_STATE_HOME = os.environ.get("XDG_STATE_HOME")
-if _CALLM_STATE_DIR:
-    DELEGATE_LOG = Path(_CALLM_STATE_DIR) / "runs.jsonl"
-elif _XDG_STATE_HOME:
-    DELEGATE_LOG = Path(_XDG_STATE_HOME) / "callm" / "runs.jsonl"
-else:
-    DELEGATE_LOG = Path.home() / ".local" / "state" / "callm" / "runs.jsonl"
-
 # Substrings that mark a tool result as a failure, matched case-insensitively.
 FAILURE_MARKERS = ("cannot ", "error", "failed", "not a git repository")
 
 # A task identifier such as T0.1, T0.2a, T2.1 — used as the retry-grouping key.
 TASK_ID = re.compile(r"\bT\d+(?:\.\d+)*[a-z]?\b")
+
+
+def journal_paths(project: Path) -> list[Path]:
+    """Ask callm where the journal is and return the paths it reports.
+
+    `callm journal --all --project <project>` prints the project's journal
+    (when `callm.yaml` declares one) and then the global journal, one path
+    per line. A missing callm or an invalid catalog is only a warning here:
+    the script must keep running so `/retro` can use its other sections.
+    """
+    try:
+        proc = subprocess.run(
+            ["callm", "journal", "--all", "--project", str(project)],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        print("warning: callm not found, cannot locate the callm journal", file=sys.stderr)
+        return []
+
+    if proc.returncode != 0:
+        reason = (proc.stderr or "").strip() or f"callm exited with {proc.returncode}"
+        print(f"warning: cannot locate the callm journal: {reason}", file=sys.stderr)
+        return []
+
+    return [Path(line) for line in proc.stdout.splitlines() if line.strip()]
 
 
 def session_dir_for(project_root: Path) -> Path:
@@ -118,29 +140,29 @@ def read_session(path: Path) -> list[dict]:
 
 def read_delegations(workdir: Path, cutoff: float) -> list[dict]:
     """Return delegation runs for this workdir that did not succeed."""
-    if not DELEGATE_LOG.exists():
-        return []
-
     failures = []
-    with DELEGATE_LOG.open(encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            try:
-                run = json.loads(line)
-            except (json.JSONDecodeError, ValueError):
-                continue
-            if run.get("caller") != "delegate":
-                continue
-            if run.get("status") in ("ok", "tool_use"):
-                continue
-            if workdir and run.get("workdir") != str(workdir.resolve()):
-                continue
-            stamp = (run.get("ts") or "").replace("Z", "+00:00")
-            try:
-                if datetime.fromisoformat(stamp).timestamp() < cutoff:
+    for log in journal_paths(workdir):
+        if not log.exists():
+            continue
+        with log.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    run = json.loads(line)
+                except (json.JSONDecodeError, ValueError):
                     continue
-            except ValueError:
-                pass  # an unparseable timestamp is reported rather than dropped
-            failures.append(run)
+                if run.get("caller") != "delegate":
+                    continue
+                if run.get("status") in ("ok", "tool_use"):
+                    continue
+                if workdir and run.get("workdir") != str(workdir.resolve()):
+                    continue
+                stamp = (run.get("ts") or "").replace("Z", "+00:00")
+                try:
+                    if datetime.fromisoformat(stamp).timestamp() < cutoff:
+                        continue
+                except ValueError:
+                    pass  # an unparseable timestamp is reported rather than dropped
+                failures.append(run)
     return failures
 
 

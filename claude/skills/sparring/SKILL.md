@@ -132,16 +132,29 @@ Not THE answer: the landscape of the question.
 ### Session cost
 ```
 
-For the session cost, sum the journal lines of this session (callm writes them
-to the project's `journal:` when `callm.yaml` declares one, otherwise to the
-global file read here):
+For the session cost, sum the journal lines of this session — the snippet
+below asks callm for the journal paths, so a project journal declared in
+`callm.yaml` is found as well as the global one:
 
 ```bash
 python3 - "$SESSION" <<'EOF'
-import json, os, sys
+import json, subprocess, sys
 from collections import defaultdict
-path = os.path.expanduser(os.environ.get("CALLM_STATE_DIR", "~/.local/state/callm") + "/runs.jsonl")
-rows = [json.loads(l) for l in open(path)]
+from pathlib import Path
+out = subprocess.run(["callm", "journal", "--all"], capture_output=True, text=True).stdout
+paths = [Path(p) for p in out.splitlines() if p.strip()]
+rows = []
+for path in paths:
+    if not path.exists():
+        continue
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
 rows = [r for r in rows if r.get("caller") == "sparring" and r.get("session") == sys.argv[1]]
 by_model = defaultdict(lambda: [0, 0.0, 0])
 for r in rows:
