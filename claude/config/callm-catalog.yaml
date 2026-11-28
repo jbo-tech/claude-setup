@@ -1,5 +1,8 @@
 # callm global catalog. A project's callm.yaml overrides entries by name.
 #
+# The name of an entry (its key under models:) is what `callm run NAME` calls.
+# Tags never pick a model.
+#
 # callm gives tags no meaning: `callm models --tag T` filters on them. The
 # meaning below is the convention of the claude-setup skills.
 #   sparring      - API partners for /sparring: they answer, they see no files,
