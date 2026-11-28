@@ -235,6 +235,7 @@ A fake project that declares its own journal, with one failed delegation in it:
 ```bash
 P=/tmp/cs-check/projj; rm -rf "$P"; mkdir -p "$P/logs"
 printf 'journal: logs/runs.jsonl\n' > "$P/callm.yaml"
+# the next command must stay on one line: a wrapped JSON line is skipped as invalid
 echo '{"ts":"2026-11-28T10:00:00Z","name":"delegate-coding","model":"m","status":"timeout","caller":"delegate","workdir":"'"$P"'","usage":{"input_tokens":1,"output_tokens":1},"cost":null,"billing":"subscription"}' > "$P/logs/runs.jsonl"
 (cd "$P" && callm journal --all && ~/.claude/scripts/delegate-status.py | sed -n 3p) | tee /tmp/cs-check/project-journal.txt
 python3 ~/.claude/scripts/extract-defects.py --project "$P" --days 2 | grep 'failed delegations' | tee -a /tmp/cs-check/project-journal.txt
@@ -597,14 +598,14 @@ left alone.
 | ruff `PostToolUse` hook fires | ✅ **2026-09-18** — was broken for two months (`Write(*.py)` matched nothing); fixed, pipe-tested on six payloads, then proven end to end | A.3b |
 | Installer dry run + dependency warnings | ✅ exercised repeatedly | A.4 |
 | Delegation history / cost aggregation | ✅ **2026-11-28** — reads the callm journal: 15 runs, 2 errors (both region refusals, before the marketing route moved) | A.5 |
-| Project journal read by the three readers | ⬜ **2026-11-28** — `callm journal` covered by callm's tests; the readers checked only by the delegated agent, not here | A.5b |
+| Project journal read by the three readers | ✅ **2026-11-28** — project path printed first; `delegate-status` 17 runs (3 errors) against 16 (2) for the global journal alone; `failed delegations : 1`. First try read 0: the pasted test line had wrapped onto two lines, which both readers skip as invalid JSON | A.5b |
 | Defect extraction (`extract-defects.py`) | ✅ **2026-09-18** — found the 124 on this repo, and on another project's transcript the failed spawn plus a task respawned four times | A.6 |
 | Agent `tools:` allowlists | ✅ 2026-08-29 — all six show real allowlists | B.1 |
 | Slash-command menu labels | ✅ 2026-06-05 | B.2 |
 | Skill auto-routing | ❌ **2026-09-25 — does not fire.** Two valid runs, no skill loaded either time; in one the trigger word was present verbatim. Answers were good regardless, which reframes the question | B.3 |
 | `statusline.py` | ✅ in daily use | B.5 |
 | Delegation end-to-end, five routes | ✅ **2026-11-27** — each route produced its diff and a journal line in a throwaway repo; workdir respected after callm `c9a0bbb` | B.6 |
-| Marketing route on `deepseek-v4.1-flash` | ⬜ **2026-11-28** — model answers through opencode after the region switch; not yet run through `delegate.sh` | B.6 |
+| Marketing route on `deepseek-v4.1-flash` | ✅ **2026-11-28** — through `delegate.sh`: `hello.txt` created in `/tmp/deltest`, status ok in 6.9 s, journal line with `task: marketing`, `session_id` and usage, claude-setup untouched | B.6 |
 | Sparring end to end | ✅ **2026-11-27** — session `skilltest-20261127`: one partner, the panel, a `devil_advocate` challenge by `oc-glm` in read-only (directory unchanged), cost $0.0037 | B.6b |
 | Delegation timeout (exit 124 reaches the caller) | ✅ **2026-11-27** — verified with a fake opencode in callm's tests and through `delegate.sh`; no real timeout observed yet | B.6 |
 | `builder` / `orchestrator` | ✅ **2026-09-18** — ten builder spawns on another project; worktrees created, merged and cleaned with nothing left behind. One spawn failed (repo did not exist yet) and its task took four | B.7 |
