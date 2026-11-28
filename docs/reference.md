@@ -7,12 +7,11 @@ for the mental model.
 > Note: `.claude/` is git-ignored, so the intent record (`decisions.md`) is local scratch, not
 > tracked history.
 >
-> **This generation is the first with no open drift.** The three items that stood here on
-> 2026-09-17 were all closed within a day, which is worth reading carefully rather than
-> celebrating: all three had been found by comparing the *installed* tree and the recorded
-> decisions against the repo — never by reading the repo alone — and none is structurally
-> prevented from recurring. What the list now holds is **debt**: compromises the code carries on
-> purpose, including four created this week by the very mechanisms meant to reduce it.
+> **What changed since the 2026-09-30 generation.** On 2026-11-27 `/delegate` and sparring moved
+> onto **callm**, a separate package (github.com/jbo-tech/callm). The llm-sparring MCP server was
+> uninstalled, `delegate.yaml` and `delegate-parse-session.py` were deleted, and Vibe was dropped as
+> a backend. The code is consistent with that move. The intent record is not: `decisions.md` still
+> describes the old system, and the move itself has no entry. That is the whole drift list.
 
 ## Drift — to arbitrate
 
@@ -20,26 +19,50 @@ for the mental model.
 - None open.
 
 **Code diverged from a recorded decision**
-- None open. *(The `document.md` self-contradiction closed 2026-09-17.)*
+- **Four decisions in `decisions.md` describe a system that no longer exists.**
+  [→ scripts](#claudescripts)
+  - *2026-06-04 "opencode-go, not OpenRouter"* maps tasks to DeepSeek models. The provider choice
+    still holds, but the models do not: the user's opencode-go account only accepts models hosted
+    in the EU or the US unless the "Global" region is enabled (it is since 2026-11-28). The routes
+    now use qwen3.8-max (default), kimi-k2.7-code, minimax-m3, glm-5.3 and deepseek-v4.1-flash.
+    Only the marketing route kept a DeepSeek model.
+  - *2026-06-13 "usage tracking parses native backend logs"* named Vibe's `meta.json` and
+    `delegate-parse-session.py`. callm now reads `opencode session export` itself, by session id,
+    and prices API calls from a vendored LiteLLM table. The spirit holds for delegation (opencode
+    cost comes from opencode); the mechanism is gone.
+  - *2026-10-08 "the installed `delegate.yaml` owns model choice"* and vibe's fixed `--max-turns`.
+    The file is gone; the same rule now applies to `~/.config/callm/catalog.yaml`, which the
+    installer copies only when absent.
+  - *"Delegate backend override", "--task routing", "model_flag defaulted in script"* describe
+    `delegate.sh`'s old parser. The flags survive; the backend table they selected from does not.
+
+  → *File:* `.claude/context/decisions.md`. *Question:* record one superseding decision (see
+  below) and mark these four as superseded, or leave them as history?
 
 **Significant choices with no traced decision** (silent drift)
-- None open. The two that stood here for weeks — five personal commands living outside the repo,
-  and `delegate.yaml` diverging from its installed copy — both closed 2026-09-17, and both are now
-  covered by a mechanical check ([`test-protocol.md`](test-protocol.md) §A.1 and §A.2). Neither is
-  structurally prevented: the first recurs whenever a file is created directly in `~/.claude/`, the
-  second whenever the copied config is edited on either side.
+- **The move to callm has no entry in `decisions.md`.** The reasoning exists, in the callm README's
+  *Design choices* table: a library plus a command rather than an MCP server, transports as extras,
+  the caller runs the tool loop, LiteLLM's price table as data but not its code, one global catalog
+  overridden per project, a journal declared by the project with a global fallback. What is
+  specific to this repo is not recorded anywhere: sparring became a skill rather than an MCP
+  server, Vibe was dropped because Mistral restricts external harness use from 2026-12-01, and
+  sparring's opencode partners always run with `--mode read_only`. → *File:*
+  `.claude/context/decisions.md`. *Question:* write it at the next `/retro`.
+- **The task → model mapping is recorded twice.** The catalog owns it (`delegate-<task>` entries,
+  with the tier in `description`), and `claude/commands/delegate.md` repeats the model in its routing
+  table so Claude can choose a task. The command now says the catalog wins when they disagree.
+  *Question:* drop the model column from the table and keep only context → task, so a model change
+  touches one file? → *Files:* `claude/commands/delegate.md`, `claude/config/callm-catalog.yaml`.
 
 **Known debt**
-- ⚠ **debt: `delegate.sh` reports its own exit code, not the backend's.** The wrapper returns 0
-  while the backend exits **124**. Twice observed — 2026-07-11 (kimi-k2.7-code, 120s) and
-  2026-09-17 (minimax-m3, 600s, ten minutes for zero files). The code is logged faithfully in
-  `delegate-runs.jsonl`; nothing looks at it at the moment it matters. *Now countable:*
-  `extract-defects.py` reports non-zero delegations. *Cost:* a timed-out delegation reads as a
-  successful empty one until someone runs `git status`. → *File:* `claude/scripts/delegate.sh`.
-  *Question:* propagate the backend's code, or keep the wrapper's and rely on the report?
-- ⚠ **debt: Vibe `-p` is a no-op on this machine.** Vibe in programmatic mode returns 0 tokens and
-  0 files without calling the model (likely auth or quota). The tracker logs the 0 faithfully, so
-  the run looks "successful but empty". Not a tracking bug. → *File:* external (Vibe).
+- ⚠ **debt: the journal readers only read the global journal.** `delegate-status.py`,
+  `extract-defects.py` and the sparring skill's cost snippet all read
+  `~/.local/state/callm/runs.jsonl`. callm writes to a **project's** journal instead when that
+  project's `callm.yaml` declares `journal:`. In such a project, its delegations and sparring calls
+  vanish from `/delegate-status`, from `/retro` §7 and from the session cost, with nothing said.
+  No project declares a journal today, so the cost is latent. [→ scripts](#claudescripts)
+  → *Files:* the three readers. *Question:* teach them to also read the current project's journal
+  (`callm.yaml` → `journal:`), or document that a project journal is invisible to them?
 - ⚠ **debt: `settings.json` is shared by every project and this repo is public.** It is symlinked
   to `~/.claude/settings.json`, so anything written at user level lands here. On 2026-09-16 an
   `autoMode.environment` block describing another project arrived that way and was caught only by
@@ -70,10 +93,6 @@ for the mental model.
   said to hide rather than delete. The skill's contract is *"each measured on a real file"* and this
   one is not — it carries the label and a probe that settles it. → *File:*
   `claude/skills/safe-penpot-writes/SKILL.md` §8.
-- ⚠ **debt: usage-tracking correlation is timestamp-based.** `delegate-parse-session.py` matches a
-  run to a backend session by workdir plus "most recent session at or after run start". Concurrent
-  delegations in the same directory can mis-attribute metrics. Acceptable sequentially, which is
-  the normal case.
 - ⚠ **debt: no automated tests.** The whole framework is verified by a person, per the v1 scope.
   *Cost:* a silently-ignored frontmatter field is exactly the class of bug that went unnoticed for
   six months — three times now. The steps live in [`test-protocol.md`](test-protocol.md).
@@ -217,13 +236,16 @@ for the mental model.
   The protocol is the only one a reader is expected to *act* on, and the only one whose content
   changes without the code changing.
 - No redundant or orphaned docs. The set is sharp.
+- Outside `docs/`: `README.md` still lists `vibe-skill` as the ecosystem's delegation alternative.
+  That is a pointer to a third-party project, not a claim about this repo, so it stays accurate;
+  drop it only if Vibe is no longer worth recommending at all.
 
-> **Since the 2026-09-17 generation:** every drift item then open is now closed — the stray
-> commands, the `delegate.yaml` divergence and the `document.md` contradiction. Nothing regressed.
-> Of the nine debt items, **two were created by this week's own additions** — the briefing contract
-> and the extractor — and both are the same shape: a mechanism shipped with a claim about its
-> effect that nothing has yet measured. A third, `delegate.sh`'s exit code, is an old defect merely
-> written down for the first time. The rest predate this week.
+> **Since the 2026-09-30 generation:** three debt items closed with the callm move. `delegate.sh`
+> now passes the run's exit code through (124 on a timeout, with a message saying the diff is
+> partial); Vibe's no-op is gone with Vibe; and metrics are tied to a run by opencode's session id
+> rather than by timestamp. One debt item is new, from the same move: the journal readers' blind
+> spot. The pre-callm history (`delegate-runs.jsonl`, 51 runs) and the old `delegate.yaml` were
+> deleted on 2026-11-28.
 
 ---
 
@@ -231,14 +253,15 @@ for the mental model.
 
 ### install.sh
 - **Invocation:** `./install.sh [-n|--dry-run] [-y|--backup-all] [-h|--help]`
-- **Target:** `$CLAUDE_HOME` or `~/.claude` (`TARGET`). Config copies go to `~/.config/claude-code/`.
+- **Target:** `$CLAUDE_HOME` or `~/.claude` (`TARGET`). The config copy goes to `~/.config/callm/`.
 - **What it links** (`claude/` → `~/.claude/`):
   - `ROOT_FILES=(CLAUDE.md settings.json)` — symlinked.
   - `FILE_DIRS=(commands agents scripts)` — each *file* symlinked individually (so new files are
     picked up on re-run).
   - `DIR_DIRS` (skills) — each *subfolder* symlinked atomically (one link per skill).
-  - `config/delegate.yaml` — **copied** to `~/.config/claude-code/`, not symlinked (user edits it
-    at runtime; a symlink would write back into the repo).
+  - `config/callm-catalog.yaml` — **copied** to `~/.config/callm/catalog.yaml`, and only when that
+    file is absent (`install_config_files`). The user edits the installed copy; a symlink would write
+    back into the repo, and an overwrite would downgrade the models.
 - **Manifest:** `$TARGET/.claude-setup-manifest`, TSV `dst\tsrc\ttimestamp` — every link logged for
   a safe uninstall.
 - **Conflict handling:** existing non-matching file → backup (interactive prompt, or `-y` for all).
@@ -246,7 +269,8 @@ for the mental model.
 - **Gotcha (resolved):** runs under `set -euo pipefail`; past silent deaths came from `read </dev/tty`
   without a TTY and from `[ ] && cmd` as a function's last statement. Use `if/then` at function tails.
 - **Side checks:** warns if the `ruff` Python-format hook in `settings.json` can't run
-  (`check_ruff`), and warns when a skill's **external dependency** is absent (`check_skill_deps`).
+  (`check_ruff`), warns when `callm` is not in PATH and prints its install command (`check_callm`;
+  the installer never installs it), and warns when a skill's **external dependency** is absent (`check_skill_deps`).
   The latter is table-driven — `SKILL_DEPS` holds `<skill>|<expected path>|<label>|<url>` rows and
   is skipped for any skill not present in the repo. Currently one row: `safe-penpot-writes` expects
   the Penpot AI kit at `~/.claude/skills/penpot-router`. It **warns, never fails**: without the kit
@@ -279,9 +303,11 @@ Explicit, user-invoked. **Twelve**: 18 → 11 on 2026-09-18 (six deleted as nati
   counting data movements across the task boundary. Rewritten 2026-09-17 from a layer-based
   decomposition, because a layer has no observable outcome and therefore no criterion `builder` can
   verify. §6 carries the worktree precondition.
-- **`delegate.md`** + `delegate-on/off/status.md` — hand a bounded task to a cheaper backend; Claude
-  decomposes and reviews the diff. `--task` routes to one of five specialized backends.
-  `delegate-status` shows the active backend **and** the centralized cost/token dashboard.
+- **`delegate.md`** + `delegate-on/off/status.md` — hand a bounded task to a cheaper model through
+  callm; Claude decomposes and reviews the diff. `--task` routes to one of five `delegate-*` catalog
+  entries. `delegate-status` shows the routes **and** the usage dashboard over the callm journal.
+  On exit 124 the command says to review the partial diff and re-run with a longer timeout, never to
+  split the task for that reason.
   The decompose step now requires the **briefing contract**: check command, reference files, and
   the rules no linter can express.
 - **`audit.md`** — restored 2026-09-30, 68 lines where the deleted one had 98. Reviews **state**
@@ -311,10 +337,10 @@ Explicit, user-invoked. **Twelve**: 18 → 11 on 2026-09-18 (six deleted as nati
   its `## Conventions` section now produces the briefing contract's three items instead of a
   placeholder.
 
-### claude/skills/ (7)
+### claude/skills/ (8)
 `agent-builder`, `creative-direction`, `data-engineering`, `infra-containers`, `provider-keys`,
-`safe-penpot-writes`, `security-review`. All seven symlinked and verified 2026-09-30 (repo,
-installed tree and manifest agree).
+`safe-penpot-writes`, `security-review`, `sparring`. All eight symlinked; listing at ×0.65 of its
+budget and every frontmatter parses (2026-11-28).
 
 **Treat a skill as a library, not as something that arrives.** The September reasoning was
 "a command has to be remembered, a skill fires on the words already being typed" — **measured false
@@ -336,7 +362,17 @@ its 150-line body — task routing, usage tracking, the briefing contract, the s
 moved into `/delegate` (the 45-line command it duplicated), and the directory was archived to
 `~/.claude/skills-retirees-20260930/`.
 
-Three carry more than guidance:
+Four carry more than guidance:
+
+- **`sparring`** — multi-model sparring, invoked as `/sparring` (variants `quick`, `deep`, `devil`,
+  `security`, `review`, `steelman`, `multilens`, `lenses`). Replaced the llm-sparring MCP server on
+  2026-11-27. Every call is `callm run <partner> --field caller=sparring --field session=$SESSION`;
+  partners come from catalog tags: `panel` (one per model family, the default "ask all"),
+  `sparring` (every API partner) and `sparring-cli` (opencode agents that can read the project).
+  Ten lenses in `lenses.md`, applied at challenge time, never on the first answer.
+  ⚠ **Gotcha:** a `sparring-cli` partner must be called with `--mode read_only`; the skill says so,
+  and callm turns any file change during such a run into an error. ⚠ **debt:** the session-cost
+  snippet reads only the global journal — see the summary.
 
 - **`agent-builder`** — creates agents from two templates (`expert-template.md`,
   `creative-template.md`). **Step 5** is the load-bearing part: an agent's allowlist is `tools:`,
@@ -395,53 +431,54 @@ which turns the delegation rule in `CLAUDE.md` from a paragraph into the shape o
 
 ### claude/scripts/
 - **`delegate.sh`** — `delegate.sh [--backend <name>] [--task <type>] <workdir> <prompt> [timeout]`.
-  Parses flags position-independently, picks a backend from `delegate.yaml` (by `--backend`, else by
-  `--task` tag with fallback to untagged, else first generalist in PATH), writes the prompt to a temp
-  file (no shell injection), runs with a timeout (PTY via `script` for vibe), then **calls
-  `delegate-parse-session.py`** to pull real cost/tokens, and logs one enriched JSONL line to
-  `~/.local/share/claude-code/delegate-runs.jsonl`. Reports backend/model/exit/duration,
-  `git status --short`, and a `[delegate] Usage: $cost | N tokens` line.
-  - **Gotcha:** the parser is located via `readlink -f "$0"` — invoked through the `~/.claude/scripts`
-    symlink, a plain `dirname "$0"` would point at the symlink dir (where siblings don't exist).
-  - **Injection safety:** the run facts + parsed metrics are passed to the logging Python via
-    **environment variables**, never interpolated into the source string.
-- **`delegate-parse-session.py`** — `delegate-parse-session.py <backend> <workdir> <run_start_epoch>`.
-  Reads a backend's *native* session log and prints a JSON dict of metrics (`input_tokens`,
-  `output_tokens`, `total_tokens`, `cost`, `steps`, `session_id`, `session_dir`) — only keys it
-  resolved. **Best-effort:** prints `{}` and exits 0 on any failure. Backends:
-  - `vibe*` → newest `~/.vibe/logs/session/session_*/meta.json` whose mtime ≥ run start (5s slack),
-    reads `stats.session_cost` / prompt+completion tokens / `steps`.
-  - `opencode*` → `opencode session list --format json` to find the newest session in this workdir
-    at/after run start, then `opencode export <id>` for `info.cost` / `info.tokens`.
+  Flags are position-independent. The callm name is `--backend` as given, else `delegate-<task>`,
+  else `delegate-default`. Writes the prompt to a temp file (no shell injection), runs
+  `callm run NAME --workdir … --prompt-file … --json --field caller=delegate --field task=…`
+  (plus `--timeout` when given), then prints the agent's report and the `Status`, `Error`, `Usage`,
+  `Model`/`Session` lines, and `git status --short` in the workdir.
+  - **Exit code:** callm's, passed through: 0 ok, 124 timeout (with a "the diff above is partial"
+    message), 1 other failure, 2 callm refused the call (unknown name, bad catalog).
+  - **Injection safety:** callm's JSON reaches the formatting Python through an **environment
+    variable**, never interpolated into the source string.
+  - ⚠ **Gotcha:** callm runs opencode with `PWD` set to the workdir. Before that fix (callm
+    `c9a0bbb`) opencode worked in the caller's directory whatever `--workdir` said, and four test
+    files landed in this repo.
 - **`delegate-status.py`** — `delegate-status.py [--log <path>] [--days N]`. Read-only aggregator of
-  the JSONL: total/today cost, total tokens, error count, per-`backend · model` breakdown. Tolerates
-  legacy lines missing metric fields (counted as "untracked", contribute $0). Surfaced by
-  `/delegate-status`.
+  the callm journal's `caller=delegate` lines: run and error counts, cost (always $0 on the
+  subscription, shown as a "Subscription" line), tokens, and a per-`name · model` breakdown.
+  Journal path: `$CALLM_STATE_DIR`, else `$XDG_STATE_HOME/callm`, else `~/.local/state/callm`.
+  ⚠ **debt:** never reads a project journal — see the summary.
 - **`extract-defects.py`** — `extract-defects.py [PATH ...] [--project PATH] [--days N]`.
   Read-only; it never writes. Reads Claude Code session transcripts (`~/.claude/projects/<slug>/
-  *.jsonl`, the slug being the project's absolute path with `/` → `-`) plus the delegation log, and
+  *.jsonl`, the slug being the project's absolute path with `/` → `-`) plus the callm journal, and
   reports three defect signals: **failed subagent spawns**, **tasks respawned more than once**
   (grouped by a task id such as `T0.2a` when present, else the first three words), and
-  **delegations that exited non-zero**. Positional paths bypass `--project`/`--days`. Exit 1 only on
+  **delegations whose callm status is not `ok` or `tool_use`**. Positional paths bypass `--project`/`--days`. Exit 1 only on
   a missing positional path; otherwise always 0, so it is safe as a `/retro` step. Feeds `/retro`
   §7 step 1. ⚠ **debt:** it is a net, not a blanket — see the summary.
 - **`statusline.py`** — default status line: context usage, 5h/7d rate-limit quotas, minimal git.
 - **`context-bar.sh`** — legacy bash status line (theme color configurable).
 
-**Delegate JSONL schema** (one line per run): `timestamp, backend, model, task, duration_secs,
-exit_code, files_changed, workdir` (v1) + `input_tokens, output_tokens, total_tokens, cost, steps,
-session_id, session_dir` (phase 2; `null` when the backend exposed nothing).
+**Journal line** (written by callm, one per call): `ts, name, transport, model, status, error,
+duration_s, usage, cost, billing, session_id, files_changed, project_dir, workdir, mode`, plus the
+caller's `--field` values (`caller`, `task`, `session`). Answer text, messages and tool calls are not
+logged.
 
-### claude/config/delegate.yaml
-- **Backends** (each: `command`, `args`, `workdir_flag`, `model`, optional `task`, `priority`,
-  `needs_pty`). Selection: lowest `priority` whose `command` is in PATH, filtered by `task` when set.
-- **Generalists (no task):** `vibe` (`mistral-medium-3.5`, priority 1, PTY) → `opencode`
-  (`opencode-go/deepseek-v4-pro`, priority 2).
-- **Task-specialized:** `coding`→`opencode-go/deepseek-v4-flash` (easy), `python`→`opencode-go/minimax-m3`
-  (complex, alt `glm-5.1`), `marketing`→`opencode-go/deepseek-v4-pro` (medium).
-- **Settings:** `default_timeout: 120`, `log_file`.
-- **Gotcha:** this file is a **copy** in `~/.config/claude-code/` — editing the repo doesn't update
-  the live one until re-synced.
+### claude/config/callm-catalog.yaml
+- Template of `~/.config/callm/catalog.yaml`; identical to the installed copy on 2026-11-28. The
+  schema (strict: unknown and duplicate keys are rejected) is documented in callm's README.
+- **Task routing is by name:** `/delegate --task T` calls `delegate-T`, no `--task` calls
+  `delegate-default`. The header of the catalog states this convention and the meaning of each tag.
+- **`delegate-*`** (tag `delegate`, opencode, timeout 900 s): `default` qwen3.8-max (medium),
+  `coding` kimi-k2.7-code (easy), `python` minimax-m3 (complex), `architecture` glm-5.3 (complex),
+  `marketing` deepseek-v4.1-flash (medium).
+- **Sparring partners:** API models tagged `sparring` (and `panel` for one per family: gpt-5.4-mini,
+  gemini-3-flash, mistral-medium, deepseek-v4-pro, grok, kimi-k2.6); opencode agents tagged
+  `sparring-cli` (`oc-glm`, `oc-kimi`, `oc-deepseek`, `oc-gpt`, `oc-qwen`, timeout 600 s).
+- **Check:** `callm models --check` verifies that each API key is set and each opencode model is
+  still listed. Model ids on opencode-go change often (`qwen3.7-max` disappeared in November).
+- ⚠ **Gotcha:** DeepSeek models need the "Global" region on the opencode-go account (enabled
+  2026-11-28). Without it they fail with "hosted outside Europe and the United States".
 
 ### docs / specs
 - `docs/learning-loop-spec.md` — full spec of the `/retro` capitalization loop (3 axes, candidate

@@ -1,6 +1,6 @@
 ---
-generated_from_commit: 4fd4368
-generated_on: 2026-09-30
+generated_from_commit: cb978f5
+generated_on: 2026-11-28
 ---
 
 # Architecture — claude-setup
@@ -8,10 +8,8 @@ generated_on: 2026-09-30
 > Orientation doc, not a README. For the maintainer who steers this framework and needs to see
 > how it fits together. Usage/install lives in [`README.md`](../README.md).
 >
-> **Generated from a dirty tree.** The stamp above names `4fd4368` because nothing has been
-> committed since, but twelve files were modified after it — this doc describes the **working
-> tree**, which is ahead of that commit. `/retro` §8 will flag it on its `git status` channel until
-> the work is committed; that is the channel working, not a fault.
+> Generated at `cb978f5`. The only uncommitted change at that point was the owner's own edit of
+> `claude/settings.json`, which these docs do not depend on.
 
 ## What & why
 
@@ -39,9 +37,12 @@ To understand the system, read in this order:
    *after* the commands and ask why each is one and not the other: a command must be remembered, a
    skill fires on the words already being typed. Three commands were converted on that argument
    alone in September.
-6. **`claude/config/delegate.yaml`** + **`claude/scripts/delegate.sh`** + the `delegate-*.py`
-   helpers — one of two subsystems with real runtime logic (backend routing **and** usage tracking).
-   Worth reading together.
+6. **`claude/scripts/delegate.sh`** + **`claude/skills/sparring/`** + the catalog template
+   **`claude/config/callm-catalog.yaml`** — the two layers that call other models. Since
+   2026-11-27 neither holds runtime logic of its own: both call **callm**, a separate package
+   (`~/Wip/coding/callm`, public at github.com/jbo-tech/callm) that owns routing, transports, cost
+   and the journal. Read callm's README first; what stays here is *which* model, *how* to brief it
+   and *how* to review what comes back.
 7. **`claude/commands/retro.md` §7** + **`claude/scripts/extract-defects.py`** +
    [`learning-loop-spec.md`](learning-loop-spec.md) — the other one: how the framework is supposed
    to improve itself. The command is the contract, the script is its mechanical input, the spec
@@ -102,14 +103,15 @@ picking where it lives. This table is that ladder applied backwards, to rules th
 
 | Component | Responsibility |
 |---|---|
-| `install.sh` | Symlink commands/agents/scripts/skills + `CLAUDE.md`/`settings.json` into `~/.claude`; **copy** `delegate.yaml` into `~/.config/claude-code/`; warn on missing external skill dependencies; record every link in a TSV manifest; back up conflicts. |
+| `install.sh` | Symlink commands/agents/scripts/skills + `CLAUDE.md`/`settings.json` into `~/.claude`; **copy** the callm catalog template to `~/.config/callm/catalog.yaml` when absent; warn when `ruff`, `callm` or an external skill dependency is missing; record every link in a TSV manifest; back up conflicts. |
 | `uninstall.sh` | Reverse the install using the manifest — remove only what we created, only if untouched. |
 | `claude/CLAUDE.md` | Always-loaded global preferences: language, problem-solving, code style, communication and writing rules, **delegation rules**, plus the vendored Penpot AI kit block (installer-generated — never edit between its markers). |
 | `claude/commands/*.md` (12) | Slash commands — explicit, user-invoked workflows (scope, explore, decompose, audit, bootstrap, document, the delegate quartet, git-commit, retro). Six were deleted 2026-09-18 as natively covered; **`/audit` was restored 2026-09-30** once usage counters showed 28 lifetime invocations, narrowed to the three axes `/code-review` does not carry. |
-| `claude/skills/*/` (7) | Domain expertise, loaded on relevance **in theory** — measured 2026-09-30, automatic routing effectively never fires here, so treat a skill as a library an invocable command points at, not as something that arrives on its own (agent-builder, creative-direction, data-engineering, infra-containers, provider-keys, safe-penpot-writes, security-review). |
+| `claude/skills/*/` (8) | Domain expertise, loaded on relevance **in theory** — measured 2026-09-30, automatic routing effectively never fires here, so treat a skill as a library an invocable command points at, not as something that arrives on its own (agent-builder, creative-direction, data-engineering, infra-containers, provider-keys, safe-penpot-writes, security-review, **sparring**). `sparring` is the exception in practice: it is typed as `/sparring`, and it replaced the llm-sparring MCP server on 2026-11-27. |
 | `claude/agents/*.md` (6) | Personas in three families — see below. |
-| `claude/scripts/` | Runtime helpers: `delegate.sh` (backend router + run logger), `delegate-parse-session.py` (reads a backend's native session log for cost/tokens), `delegate-status.py` (centralized usage dashboard), `statusline.py` (default status line), `context-bar.sh` (legacy status line), `extract-defects.py` (read-only defect report feeding `/retro` §7). |
-| `claude/config/delegate.yaml` | The one user-editable config — delegation backends + task→model routing. Copied, never symlinked. |
+| `claude/scripts/` | Runtime helpers: `delegate.sh` (resolves a `delegate-*` name, calls `callm run`, prints the report and `git status`), `delegate-status.py` (usage dashboard over the callm journal), `statusline.py` (default status line), `context-bar.sh` (legacy status line), `extract-defects.py` (read-only defect report feeding `/retro` §7). |
+| `claude/config/callm-catalog.yaml` | Template of the callm catalog: the `delegate-*` routes and the sparring partners. Copied once, never symlinked; the installed `~/.config/callm/catalog.yaml` owns model choice afterwards. |
+| callm (external) | Not in this repo. Resolves a logical name to a model, calls it through an OpenAI-compatible API or the opencode CLI, returns one result envelope and writes one journal line per call. |
 | `.claude/context/*` | **This repo's own** session memory (status, decisions, anti-patterns). Git-ignored — local scratch, project source of truth for retros. |
 | `docs/` | Maintainer-facing docs: specs, these orientation docs, and the manual test protocol. Tracked, unlike `.claude/`. |
 
@@ -135,24 +137,26 @@ Reviewer agents pair with a knowledge skill (`infra-expert` ↔ `infra-container
    │ claude/skills/*/          │ ─ symlink ───▶ │ skills/*/            │
    │ claude/agents/*.md        │ ─ symlink ───▶ │ agents/*.md          │
    │ claude/scripts/*          │ ─ symlink ───▶ │ scripts/*            │
-   │ claude/config/delegate.yaml│ ─ COPY ──┐    │ .claude-setup-manifest (TSV)
-   └──────────────────────────┘           │    └─────────────────────┘
-                                           └──▶ ~/.config/claude-code/delegate.yaml
+   │ claude/config/            │                │ .claude-setup-manifest (TSV)
+   │   callm-catalog.yaml      │ ─ COPY ──┐     └─────────────────────┘
+   └──────────────────────────┘ if absent │
+                                           └──▶ ~/.config/callm/catalog.yaml
 
    Runtime (a session):  CLAUDE.md (always) ──┐
                          skills/agents desc ──┼─▶ Claude Code context
                          /command invoked ────┘
                               │
-              /delegate ──▶ delegate.sh ──reads──▶ delegate.yaml ──picks backend──▶ vibe | opencode(-go)
-                              │                                                          │ writes native logs
-                              │ after run                                                ▼
-                              └─▶ delegate-parse-session.py ──reads──▶ ~/.vibe/logs | opencode export
-                                        │ cost / tokens / session_id
-                                        ▼
-                              delegate-runs.jsonl ◀──aggregates── delegate-status.py ──▶ /delegate-status
+              /delegate ──▶ delegate.sh ──▶ callm run delegate-<task> --field caller=delegate
+              /sparring ──▶ callm run <partner> --field caller=sparring --field session=…
                                         │
-                                        │ non-zero exits
+                                        ▼  callm (external package)
+                              catalog.yaml ──▶ openai_compat (API)  |  opencode (agent, write or read_only)
+                                        │ one result envelope: status, text, files_changed, usage, cost
                                         ▼
+                              ~/.local/state/callm/runs.jsonl   (or the project's journal: in callm.yaml)
+                                        │                  │
+                     delegate-status.py ┘                  └─ status not ok/tool_use
+                     ──▶ /delegate-status                          ▼
    ~/.claude/projects/<slug>/*.jsonl ──▶ extract-defects.py ──▶ /retro §7 ──▶ _candidates.jsonl
         (session transcripts)            failed spawns,          promote by     (ledger, out of
                                          respawned tasks         form then      MEMORY.md, so it
@@ -171,8 +175,8 @@ Two delegation chains coexist, and they are not interchangeable:
             │
             ├──▶ data-* | infra-expert       read-only review, results return
             │
-            └──▶ /delegate ──▶ external CLI  cheaper, out-of-process, no worktree
-                                             review the diff yourself
+            └──▶ /delegate ──▶ callm ──▶ opencode   cheaper, out-of-process, no worktree
+                                                    review the diff yourself
 ```
 
 `builder` is chosen when the task is Claude-native and must be contained; `/delegate` when the task
@@ -191,23 +195,30 @@ orchestrator reads the diff.
   against the session's agent listing. `/agent-builder` step 5 covers the traps.
 - **Add an external-dependency skill** → register it in `install.sh`'s `SKILL_DEPS` table so the
   installer warns when the dependency is absent, instead of the skill failing at use time.
-- **Change delegation models** → edit `claude/config/delegate.yaml`, then re-sync the installed
-  copy at `~/.config/claude-code/delegate.yaml` (it's a copy, not a symlink — they can diverge).
+- **Change a delegation route or a sparring partner** → edit `~/.config/callm/catalog.yaml` (the
+  live copy), check it with `callm models --check`, then copy it back to
+  `claude/config/callm-catalog.yaml` so a new machine gets the same models. The installer never
+  overwrites an existing catalog.
+- **Add a delegation route** → a `delegate-<task>` entry in the catalog plus a row in
+  `/delegate`'s routing table. Nothing in `delegate.sh` changes.
+- **Change how models are called** (a transport, the envelope, the journal, pricing) → that is
+  callm's code, in its own repo, with its own tests. Do not re-implement it in a script here.
 - **Don't** put durable artifacts in `.claude/` — it's git-ignored scratch. Tracked docs go in `docs/`.
 - **Don't** edit between an external installer's markers (the `<!-- penpot-ai-kit:begin/end -->`
   block in `CLAUDE.md`). It is rewritten in place on every install, through the symlink, so edits
   there are destroyed and reappear as diffs nobody authored. Put local rules in an owning section
   outside the markers.
-- **Config vs symlink rule**: things the *user edits at runtime* are copied (`delegate.yaml`);
+- **Config vs symlink rule**: things the *user edits at runtime* are copied (the callm catalog);
   things the *repo owns* are symlinked. Respect this when adding new config.
-- **Usage tracking is parse-only**: cost/tokens come from each backend's *own* session logs — this
-  repo never re-implements pricing. See [`reference.md`](reference.md) for the correlation caveat.
+- **Usage tracking lives in callm**: one journal line per call, with tokens from the backend and
+  a cost from LiteLLM's price table (API) or `null` on the opencode-go subscription. This repo only
+  reads the journal; it never computes a price.
 - **The installed tree is not a mirror — check it, both directions.** The symlink model makes the
   repo authoritative *for what it contains*, and says nothing about what else lives in `~/.claude/`.
   Two ways they diverge, both live today: an artifact created directly in `~/.claude/` is a plain
   file the installer never links and git never sees (none today — the last four were repatriated
-  2026-09-17); and `delegate.yaml`, being a **copy**, drifts on the installed side (re-synced
-  2026-09-17, repo ← installed). Both had to be found by hand, and both will recur. The check is mechanical and belongs to
+  2026-09-17); and the callm catalog, being a **copy**, drifts on the installed side (identical on
+  2026-11-28). Both had to be found by hand, and both will recur. The check is mechanical and belongs to
   [`test-protocol.md`](test-protocol.md) §A.
 - **Docs freshness is checked on two channels, and flags rather than fixes**: `/retro` §8 compares
   this file's `generated_from_commit` stamp to `HEAD` **and** runs `git status --porcelain`, naming

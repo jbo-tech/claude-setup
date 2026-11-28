@@ -65,10 +65,12 @@ Before running the script, pick the right `--task` flag based on context:
 | Python files, data scripts, ML code | `python` | `opencode-go/minimax-m3` | complex |
 | Architecture, brainstorming | `architecture` | `opencode-go/glm-5.3` | complex |
 | Simple edits in any other language | `coding` | `opencode-go/kimi-k2.7-code` | easy |
-| README, docs, copywriting, descriptions | `marketing` | `opencode-go/gemini-4-argon` | medium |
+| README, docs, copywriting, descriptions | `marketing` | `opencode-go/deepseek-v4.1-flash` | medium |
 | Complex / multi-file / unclear | _(omit)_ | `opencode-go/qwen3.8-max` | medium |
 
 When in doubt, omit `--task` — the default generalist backend handles all cases.
+
+Each row is a `delegate-<task>` entry of `~/.config/callm/catalog.yaml`, which owns the model: if this table and `callm models --tag delegate` disagree, the catalog is what runs. To add a task, add the entry there and a row here.
 
 ### Step 3 — Execute
 

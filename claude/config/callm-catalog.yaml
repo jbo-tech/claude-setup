@@ -1,9 +1,19 @@
 # callm global catalog. A project's callm.yaml overrides entries by name.
-# Tags used by the skills:
-#   sparring      - usable by /sparring (API, answers only)
-#   panel         - default set for "ask all" in /sparring (one per family)
-#   sparring-cli  - opencode models for sparring; always called with --mode read_only
-#   delegate      - /delegate routes (opencode, write mode)
+#
+# callm gives tags no meaning: `callm models --tag T` filters on them. The
+# meaning below is the convention of the claude-setup skills.
+#   sparring      - API partners for /sparring: they answer, they see no files,
+#                   billed per token
+#   panel         - the default "ask all" set of /sparring, one model per family
+#   sparring-cli  - opencode partners for /sparring: agents that read the
+#                   project themselves (code reviews), on the subscription,
+#                   slower, always called with --mode read_only
+#   delegate      - /delegate routes: opencode agents that edit the workdir
+#
+# /delegate routes by name, not by tag: `--task T` calls `delegate-T`, and no
+# --task calls `delegate-default`. Adding a task = adding a `delegate-<task>`
+# entry here and a row in the table of claude/commands/delegate.md. The
+# `description` says the tier (easy / medium / complex) and what it is for.
 
 models:
   # --- API models (from the former llm-sparring config) -----------------------
@@ -94,8 +104,13 @@ models:
     model: opencode-go/kimi-k3.1-pro
     timeout: 600
     tags: [sparring-cli]
-  # DeepSeek models are hosted outside the EU/US: opencode-go refuses them
-  # unless the account allows the "Global" region.
+  # DeepSeek is hosted outside the EU/US: it needs the "Global" region on the
+  # opencode-go account (enabled 2026-11-28).
+  oc-deepseek:
+    transport: opencode
+    model: opencode-go/deepseek-v4-pro
+    timeout: 600
+    tags: [sparring-cli]
   oc-gpt:
     transport: opencode
     model: opencode-go/gpt-5.6-luna
@@ -134,9 +149,8 @@ models:
     description: "complex tier, architecture and brainstorming"
   delegate-marketing:
     transport: opencode
-    # deepseek-v4.1-flash is hosted outside the EU/US: opencode-go refuses it
-    # unless the account allows the "Global" region.
-    model: opencode-go/gemini-4-argon
+    # Needs the "Global" region on the opencode-go account (hosted outside EU/US).
+    model: opencode-go/deepseek-v4.1-flash
     timeout: 900
     tags: [delegate]
     description: "medium tier, prose quality"

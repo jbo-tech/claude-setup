@@ -22,10 +22,18 @@ The framework is installed by symlink, so the repo **is** the live copy:
 
 ```bash
 ./install.sh --dry-run     # always safe; shows what would change
-./install.sh               # links claude/* into ~/.claude/, copies delegate.yaml
+./install.sh               # links claude/* into ~/.claude/, copies the callm catalog if absent
 ```
 
-Three traps that have each cost a session:
+Delegation and sparring need **callm** on PATH; the installer only warns when it is missing:
+
+```bash
+uv tool install 'callm[api,cli] @ git+https://github.com/jbo-tech/callm'
+# or, from a local checkout you work on:  uv tool install -e ~/Wip/coding/callm[api,cli]
+callm models --check       # every key set, every opencode model still listed
+```
+
+Four traps that have each cost a session:
 
 - **Editing through `~/.claude/<file>` edits the repo file.** They are the same inode. This is the
   point of the design, and it also means an external installer writing to `~/.claude/` produces
@@ -33,8 +41,12 @@ Three traps that have each cost a session:
 - **`install.sh` runs under `set -euo pipefail`.** A function whose last statement is
   `[ cond ] && cmd` returns non-zero when the condition is false and kills the script silently. Use
   `if/then` at a function tail.
-- **`delegate.yaml` is a copy, not a symlink.** Editing the repo does not change the live config,
-  and editing the live config does not come back. §A.2 exists because of this.
+- **The callm catalog is a copy, not a symlink.** Editing the repo does not change the live
+  `~/.config/callm/catalog.yaml`, and editing the live one does not come back. §A.2 exists because
+  of this.
+- **DeepSeek models need the "Global" region on the opencode-go account** (enabled 2026-11-28).
+  Without it they fail with "hosted outside Europe and the United States", with exit 1 and no files
+  changed. It looks like a broken route; it is an account setting.
 
 ---
 
@@ -70,23 +82,21 @@ agent that git has never seen: `install.sh` will not link it, and a machine chan
 
 *Traces:* `/tmp/cs-check/parity-missing.txt`, `/tmp/cs-check/parity-strays.txt`
 
-### A.2 `delegate.yaml` — has the copy diverged?
+### A.2 callm catalog — has the copy diverged, and do its models still exist?
 
 ```bash
-diff -u claude/config/delegate.yaml ~/.config/claude-code/delegate.yaml \
-  | tee /tmp/cs-check/delegate-yaml.diff
+diff -u claude/config/callm-catalog.yaml ~/.config/callm/catalog.yaml \
+  | tee /tmp/cs-check/catalog.diff
+callm models --check 2>&1 | tee /tmp/cs-check/callm-check.txt
 ```
 
-**What to look at.** Empty output is the pass. Any hunk means the two have separated — and the
-**installed side is usually the one that is ahead**, because that is the file you edit when you want
-a different model today. The risk runs in the direction people don't expect: a fresh install on a new
-machine overwrites the live config with the repo's older version.
+**What to look at.** The diff empty is the pass. Any hunk means the two have separated, and the
+**installed side is usually ahead**, because that is the file you edit when you want a different
+model today: copy it back to the repo. The `--check` output must flag nothing: a missing key means
+an API partner will fail; a missing opencode model means a route was renamed or withdrawn
+(`qwen3.7-max` disappeared in November 2026).
 
-> **Known open finding (2026-09-17):** they have diverged. The installed copy swaps the `vibe` /
-> `opencode` priorities, re-points three models (`qwen3.7-max`, `kimi-k2.7-code`, `glm-5.2`) and adds
-> a backend the repo has never heard of (`opencode-archi`, `task: architecture`). Not yet arbitrated.
-
-*Trace:* `/tmp/cs-check/delegate-yaml.diff`
+*Traces:* `/tmp/cs-check/catalog.diff`, `/tmp/cs-check/callm-check.txt`
 
 ### A.3 `settings.json` — is it still only about this repo?
 
@@ -194,8 +204,9 @@ the skill *inventory* that moves, not the setting.
 ./install.sh --dry-run | tee /tmp/cs-check/install-dryrun.txt
 ```
 
-**What to look at.** Three things, in this order: every repo file appears as a would-link line; the
-`check_ruff` warning fires only if `ruff` is genuinely absent; and `check_skill_deps` warns about the
+**What to look at.** Four things, in this order: every repo file appears as a would-link line; the
+`check_ruff` warning fires only if `ruff` is genuinely absent; the `check_callm` warning only if
+`callm` is not on PATH; and `check_skill_deps` warns about the
 Penpot AI kit only if `~/.claude/skills/penpot-router` is missing. A warning is not a failure — the
 installer is designed to warn and continue.
 
@@ -207,11 +218,15 @@ installer is designed to warn and continue.
 ~/.claude/scripts/delegate-status.py --days 90 | tee /tmp/cs-check/delegate-status.txt
 ```
 
-**What to look at.** Cost, tokens and the per-backend breakdown come from each backend's own session
-logs — this repo never computes pricing itself. Lines counted as *untracked* are pre-2026-06 runs
-from before metrics existed; that is expected, not a bug. An `exit_code: 124` is a timeout.
+**What to look at.** Runs, errors, tokens and the per-route breakdown come from the callm journal's
+`caller=delegate` lines. Cost stays at $0 because opencode-go is a flat subscription: the
+`Subscription` line counts those runs instead. An error is any status other than `ok` or
+`tool_use`. History starts on 2026-11-27; the pre-callm log was deleted on 2026-11-28.
 
-*Trace:* `~/.local/share/claude-code/delegate-runs.jsonl` (the source), `/tmp/cs-check/delegate-status.txt`
+**Blind spot.** Only the global journal is read. A project whose `callm.yaml` declares `journal:`
+keeps its runs there, and they do not appear here.
+
+*Trace:* `~/.local/state/callm/runs.jsonl` (the source), `/tmp/cs-check/delegate-status.txt`
 
 ---
 
@@ -452,22 +467,50 @@ indicator.
 
 ### B.6 A real delegation, end to end
 
+Use a throwaway git repo, never this one: `files_changed` and `git status` are only meaningful in a
+clean tree.
+
 ```bash
-mkdir -p /tmp/deltest
-~/.claude/scripts/delegate.sh --backend opencode /tmp/deltest "create hello.txt containing hello" 120
-tail -1 ~/.local/share/claude-code/delegate-runs.jsonl | tee /tmp/cs-check/delegate-last-run.json
+rm -rf /tmp/deltest && mkdir /tmp/deltest && git -C /tmp/deltest init -q
+~/.claude/scripts/delegate.sh --task coding /tmp/deltest "create hello.txt containing hello"; echo "exit $?"
+tail -1 ~/.local/state/callm/runs.jsonl | tee /tmp/cs-check/delegate-last-run.json
+git -C ~/Wip/coding/claude-setup status --short     # must show nothing new
 ```
 
-**What to look at.** Three things: the file actually exists in `/tmp/deltest`; the console prints a
-`[delegate] Usage: $cost | N tokens` line; and the JSONL line carries non-null `cost` / `total_tokens`
-/ `session_id`. All three matter — an `exit_code: 0` alone proves nothing, because a backend can
-return success having done no work.
+**What to look at.** Four things: `hello.txt` exists in `/tmp/deltest`; the console prints
+`Status: ok` and `Files changed: 1`; the journal line carries `caller: delegate`, a `session_id` and
+non-null `usage`; and **nothing new appeared in the directory you ran it from**. The last check is
+the one that caught a real bug: until callm `c9a0bbb`, opencode took its directory from `$PWD` and
+wrote in the caller's directory whatever `--workdir` said.
 
-**Known traps.** `vibe` in programmatic mode (`-p`) is a no-op on this machine: zero tokens, zero
-files, success. The two most recent logged runs (2026-07-11) are both `exit_code: 124` — timeouts at
-the 120s default — with null metrics. Raise the timeout before concluding a backend is broken.
+Repeat with `--task python`, `architecture`, `marketing` and no `--task` to cover every route.
 
-*Trace:* `~/.local/share/claude-code/delegate-runs.jsonl`
+**Known traps.** Exit 124 is a timeout: the agent was still working, so review the partial diff and
+re-run with a longer third argument. Exit 2 is callm refusing the call (unknown name, invalid
+catalog); its message is on stderr.
+
+*Trace:* `~/.local/state/callm/runs.jsonl`, `/tmp/cs-check/delegate-last-run.json`
+
+### B.6b Sparring, end to end
+
+In a new session (the skill list is loaded at startup):
+
+```
+/sparring quick YAML or TOML for a hand-edited config file?
+```
+
+**What to look at.** The session picks an id, calls two partners and one `devil_advocate` challenge
+through `callm run`, and ends with a debrief and a session cost. Then check the journal and that a
+read-only partner changed nothing:
+
+```bash
+grep '"caller": "sparring"' ~/.local/state/callm/runs.jsonl | tail -5 | tee /tmp/cs-check/sparring-last.jsonl
+```
+
+Every line carries the same `session`; an `oc-*` partner's line carries `"mode": "read_only"` and
+`"files_changed": []`.
+
+*Trace:* `/tmp/cs-check/sparring-last.jsonl`
 
 ### B.7 `builder` and `orchestrator`
 
@@ -528,22 +571,24 @@ left alone.
 
 | Path | Status | Where |
 |---|---|---|
-| Installation parity (repo ↔ `~/.claude`) | ✅ **2026-09-18** — all repo files linked; `~/.claude/commands/` holds only the six third-party `penpot-*` | A.1 |
-| `delegate.yaml` copy in sync | ✅ **2026-09-18** — re-synced repo ← installed; identical | A.2 |
-| `settings.json` free of foreign paths | ✅ 2026-09-18 — grep clean (one incident 2026-09-16, removed) | A.3 |
-| Skill listing inside its budget | ✅ **2026-09-30** — ×1.9 → ×0.60 after `skillOverrides`; 11 Penpot skills `name-only`, router keeps its description | A.3c |
-| SKILL.md frontmatter parses | ✅ **2026-09-30** — 24/24 under a strict YAML reader. Two were broken that day (a `: ` in a description) and `claude plugin validate` passed them | A.3c |
-| Personal skills symlinked | ✅ **2026-09-30** — 7/7, repo, installed tree and manifest agree; no dead or orphan links | (manual) |
+| Installation parity (repo ↔ `~/.claude`) | ✅ **2026-11-28** — all repo files linked; `~/.claude/commands/` holds only the six third-party `penpot-*`; the dead `delegate-parse-session.py` link removed | A.1 |
+| callm catalog copy in sync, models listed | ✅ **2026-11-28** — repo template and installed catalog identical; `callm models --check` clean | A.2 |
+| `settings.json` free of foreign paths | ✅ 2026-11-28 — grep clean (one incident 2026-09-16, removed) | A.3 |
+| Skill listing inside its budget | ✅ **2026-11-28** — ×0.65 with `sparring` added (was ×0.60); 11 Penpot skills `name-only` | A.3c |
+| SKILL.md frontmatter parses | ✅ **2026-11-28** — all parse under a strict YAML reader. `claude plugin validate` is not a substitute (it passed two broken files on 2026-09-30) | A.3c |
+| Personal skills symlinked | ✅ **2026-11-28** — 8/8, `sparring` included | (manual) |
 | ruff `PostToolUse` hook fires | ✅ **2026-09-18** — was broken for two months (`Write(*.py)` matched nothing); fixed, pipe-tested on six payloads, then proven end to end | A.3b |
 | Installer dry run + dependency warnings | ✅ exercised repeatedly | A.4 |
-| Delegation history / cost aggregation | ✅ reads; 2 timeouts (exit 124) recorded | A.5 |
+| Delegation history / cost aggregation | ✅ **2026-11-28** — reads the callm journal: 14 runs, 2 errors (both region refusals, before the marketing route moved) | A.5 |
 | Defect extraction (`extract-defects.py`) | ✅ **2026-09-18** — found the 124 on this repo, and on another project's transcript the failed spawn plus a task respawned four times | A.6 |
 | Agent `tools:` allowlists | ✅ 2026-08-29 — all six show real allowlists | B.1 |
 | Slash-command menu labels | ✅ 2026-06-05 | B.2 |
 | Skill auto-routing | ❌ **2026-09-25 — does not fire.** Two valid runs, no skill loaded either time; in one the trigger word was present verbatim. Answers were good regardless, which reframes the question | B.3 |
 | `statusline.py` | ✅ in daily use | B.5 |
-| Delegation end-to-end (`opencode`) | ⚠️ 2026-09-18 — runs, but the last three timed out (124) and `delegate.sh` still reports 0 | B.6 |
-| Delegation end-to-end (`vibe -p`) | ❌ no-op on this machine — external, unfixed | B.6 |
+| Delegation end-to-end, five routes | ✅ **2026-11-27** — each route produced its diff and a journal line in a throwaway repo; workdir respected after callm `c9a0bbb` | B.6 |
+| Marketing route on `deepseek-v4.1-flash` | ⬜ **2026-11-28** — model answers through opencode after the region switch; not yet run through `delegate.sh` | B.6 |
+| Sparring end to end | ✅ **2026-11-27** — session `skilltest-20261127`: one partner, the panel, a `devil_advocate` challenge by `oc-glm` in read-only (directory unchanged), cost $0.0037 | B.6b |
+| Delegation timeout (exit 124 reaches the caller) | ✅ **2026-11-27** — verified with a fake opencode in callm's tests and through `delegate.sh`; no real timeout observed yet | B.6 |
 | `builder` / `orchestrator` | ✅ **2026-09-18** — ten builder spawns on another project; worktrees created, merged and cleaned with nothing left behind. One spawn failed (repo did not exist yet) and its task took four | B.7 |
 | Briefing contract reduces corrections | ⬜ **claim, not measurement** — added 2026-09-18; measure with `extract-defects.py` over the next sessions | B.7 |
 | Penpot failure modes #1–#7 | ✅ measured on a real file | B.8 |
@@ -563,16 +608,22 @@ The next `/document` reads this file before regenerating and carries your verdic
 | Trace | Written by | What it tells you |
 |---|---|---|
 | `/tmp/cs-check/parity-*.txt` | §A.1 | Left column empty = install ran. Right column beyond `penpot-*` = unversioned artifacts. |
-| `/tmp/cs-check/delegate-yaml.diff` | §A.2 | Empty = in sync. Hunks = decide which side is intent before re-syncing. |
-| `~/.local/share/claude-code/delegate-runs.jsonl` | `delegate.sh`, one line per run | `exit_code` 0 success · 124 timeout. Null `cost`/`tokens` = the backend exposed nothing, or the parser could not correlate. |
+| `/tmp/cs-check/catalog.diff` | §A.2 | Empty = in sync. Hunks = decide which side is intent (usually the installed one) before copying. |
+| `/tmp/cs-check/callm-check.txt` | §A.2 | Each flagged line names a missing key or a model opencode no longer lists. |
+| `~/.local/state/callm/runs.jsonl` | callm, one line per call | `status` ok · tool_use · truncated · timeout · error, with `error` saying why. `caller` tells delegate from sparring lines; `session` groups a sparring session. `cost: null` with `billing: subscription` is normal. |
 | `~/.claude/.claude-setup-manifest` | `install.sh` | TSV `target⇥source⇥timestamp`. The uninstall contract: only these entries, only if untouched. |
 | Penpot script JSON | `execute_code` | `reason: "mixed-range"` = a sample was rejected, not a value read. `baselineLost: true` = part A's baseline did not reach part B. |
 
-**Why `cost` can be null on a successful run.** `delegate-parse-session.py` correlates a run to a
-backend session by *working directory + the most recent session at or after the run's start*. Two
-delegations running concurrently in the same directory can be mis-attributed, and a backend that
-writes no session log yields nothing at all. The parser is best-effort by design: it prints `{}` and
-exits 0 rather than failing the run. A null metric is missing information, not a failed delegation.
+**Why `cost` is null on a successful delegation.** opencode-go is a flat subscription, so callm
+reports `billing: subscription` and no price, even though opencode computes one. Tokens are still
+real: they come from `opencode session export <session_id>`. For an API call, a null cost means the
+model is missing from the vendored LiteLLM price table; refresh it with callm's
+`scripts/refresh_pricing.py`.
+
+**When a delegation reports an error.** Read the `error` field first. `Model unavailable` or
+"hosted outside Europe and the United States" is the account or the catalog, not the task.
+`read_only violated` means an `oc-*` partner changed a file. "opencode worked in …, not in …" means
+opencode worked in another directory than the one asked, which callm refuses to report as success.
 
 ---
 
