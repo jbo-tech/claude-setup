@@ -36,6 +36,8 @@
   you write or read in the task at hand, not to projects you cannot see.
 - A capability a tool declares (a read-only mode, a permission, a flag) is
   unproven until a test shows it holds. Test it before relying on it.
+- An empty result from a tool means "unknown", not "nothing exists".
+  Confirm absence another way before concluding from it.
 
 ### Simplicity first
 - Minimum code that solves the problem. Nothing speculative.

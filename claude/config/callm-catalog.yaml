@@ -90,11 +90,11 @@ models:
     provider: openrouter
     model: google/gemma-4-31b-it:free
     tags: [sparring]
-  phi-4-local:
-    transport: openai_compat
-    provider: ollama
-    model: phi4-mini-reasoning
-    tags: [local]
+#  phi-4-local:
+#    transport: openai_compat
+#    provider: ollama
+#    model: phi4-mini-reasoning
+#    tags: [local]
 
   # --- opencode models for sparring (read-only) -------------------------------
   oc-glm:
@@ -134,7 +134,7 @@ models:
     description: "medium tier, general tasks"
   delegate-coding:
     transport: opencode
-    model: opencode-go/kimi-k2.7-code
+    model: opencode-go/glm-5.3
     timeout: 900
     tags: [delegate]
     description: "easy tier, bounded edits"

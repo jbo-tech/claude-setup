@@ -301,25 +301,22 @@ install_dir_dirs() {
   done
 }
 
-# --- Installation des fichiers de config (copie, pas symlink) ---
-# Ces fichiers vivent dans ~/.config/ et sont modifiés par l'utilisateur.
-# On copie uniquement si le fichier n'existe pas déjà (pas d'écrasement).
+# --- Installation du catalogue callm (symlink) ---
+# ~/.config/callm/catalog.yaml pointe vers le modèle du dépôt : un seul fichier,
+# chaque changement de modèle est versionné. Un réglage propre à une machine
+# va dans un callm.yaml de projet.
 install_config_files() {
   local config_dir="$HOME/.config/callm"
   local src="$SOURCE/config/callm-catalog.yaml"
-  local dst="$config_dir/catalog.yaml"
   [ -f "$src" ] || return 0
-  if [ -f "$dst" ]; then
-    note "[config unchanged] $dst (already exists)"
-    return 0
+  if [ ! -d "$config_dir" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      note "[would create] $config_dir"
+    else
+      mkdir -p "$config_dir"
+    fi
   fi
-  if [ "$DRY_RUN" -eq 1 ]; then
-    note "[would copy config] $src → $dst"
-  else
-    mkdir -p "$config_dir"
-    cp "$src" "$dst"
-    note "[config copied] $dst"
-  fi
+  install_link "$src" "$config_dir/catalog.yaml"
 }
 
 # --- Vérification de ruff (formateur Python) ---

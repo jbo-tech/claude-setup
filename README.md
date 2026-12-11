@@ -117,7 +117,7 @@ wrapped — see [What was removed, and where it went](#what-was-removed-and-wher
 | `marketing` | README, docs, copywriting |
 | _(omit)_ | Complex / multi-file / unclear |
 
-Each task is the `delegate-<task>` entry of the callm catalog, `~/.config/callm/catalog.yaml` (template: `claude/config/callm-catalog.yaml`), which alone names the model and its tier: `callm models --tag delegate` lists them. Add or swap models without touching the command; `callm models --tag delegate --check` says whether each model still exists. A run is killed after the entry's `timeout` (900 s); exit code 124 means the agent ran out of time, not that the task was too large — re-run with a longer timeout rather than splitting it.
+Each task is the `delegate-<task>` entry of the callm catalog, `~/.config/callm/catalog.yaml` (a symlink to `claude/config/callm-catalog.yaml`, so every model change is versioned), which alone names the model and its tier: `callm models --tag delegate` lists them. Add or swap models without touching the command; `callm models --tag delegate --check` says whether each model still exists. A run is killed after the entry's `timeout` (900 s); exit code 124 means the agent ran out of time, not that the task was too large — re-run with a longer timeout rather than splitting it.
 
 ## Workflow
 
