@@ -89,9 +89,16 @@ FILE_DIRS=("commands" "agents" "scripts")
 # ex: claude/skills/ml-review/ → ~/.claude/skills/ml-review (le dossier entier)
 DIR_DIRS=("skills")
 
+# COPY_DIRS : dossiers dont chaque FICHIER est copié, pas lié
+# Claude Code ignore sans message une règle à `paths:` installée par symlink
+# (vérifié le 2026-12-11) : seule une vraie copie se charge.
+# ex: claude/rules/accessibility.md → ~/.claude/rules/accessibility.md
+COPY_DIRS=("rules")
+
 # --- Compteurs ---
 # declare -i : déclare une variable entière (les += font de l'addition, pas de la concaténation)
 declare -i C_LINKED=0
+declare -i C_COPIED=0
 declare -i C_UNCHANGED=0
 declare -i C_SKIPPED=0
 declare -i C_BACKED_UP=0
@@ -106,7 +113,7 @@ ensure_target() {
       mkdir -p "$TARGET"
     fi
   fi
-  for d in "${FILE_DIRS[@]}" "${DIR_DIRS[@]}"; do
+  for d in "${FILE_DIRS[@]}" "${DIR_DIRS[@]}" "${COPY_DIRS[@]}"; do
     if [ "$DRY_RUN" -eq 0 ]; then
       mkdir -p "$TARGET/$d"
     fi
@@ -301,6 +308,35 @@ install_dir_dirs() {
   done
 }
 
+# --- Copie des fichiers de rules/ ---
+# cmp -s : compare deux fichiers en silence (0 si identiques)
+# Une version installée différente est sauvegardée avant d'être remplacée.
+install_copy_dirs() {
+  local d src dst
+  for d in "${COPY_DIRS[@]}"; do
+    [ -d "$SOURCE/$d" ] || continue
+    while IFS= read -r -d '' src; do
+      dst="$TARGET/$d/$(basename "$src")"
+      if [ -f "$dst" ] && [ ! -L "$dst" ] && cmp -s "$src" "$dst"; then
+        note "[unchanged] $dst"
+        C_UNCHANGED+=1
+        continue
+      fi
+      if [ -e "$dst" ] || [ -L "$dst" ]; then
+        backup_and_remove "$dst"
+      fi
+      if [ "$DRY_RUN" -eq 1 ]; then
+        note "[would copy] $src → $dst"
+      else
+        cp "$src" "$dst"
+        add_to_manifest "$dst" "$src"
+        note "[copied] $src → $dst"
+      fi
+      C_COPIED+=1
+    done < <(find "$SOURCE/$d" -maxdepth 1 -mindepth 1 -type f -print0)
+  done
+}
+
 # --- Installation du catalogue callm (symlink) ---
 # ~/.config/callm/catalog.yaml pointe vers le modèle du dépôt : un seul fichier,
 # chaque changement de modèle est versionné. Un réglage propre à une machine
@@ -393,6 +429,7 @@ main() {
   install_root_files
   install_file_dirs
   install_dir_dirs
+  install_copy_dirs
 
   install_config_files
   check_ruff
@@ -403,8 +440,10 @@ main() {
   log "Summary :"
   if [ "$DRY_RUN" -eq 1 ]; then
     log "  would link : $C_LINKED"
+    log "  would copy : $C_COPIED"
   else
     log "  linked     : $C_LINKED"
+    log "  copied     : $C_COPIED"
   fi
   log "  unchanged  : $C_UNCHANGED"
   log "  skipped    : $C_SKIPPED"

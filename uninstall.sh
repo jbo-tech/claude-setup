@@ -55,6 +55,18 @@ remove_link() {
     return 0
   fi
 
+  # rules/ are installed as copies: remove one only if it is still identical to its source.
+  if [ ! -L "$dst" ] && [[ "$dst" == "$TARGET/rules/"* ]] && cmp -s "$dst" "$expected_src"; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      note "[would remove copy] $dst"
+    else
+      rm -- "$dst"
+      note "[removed copy] $dst"
+    fi
+    C_REMOVED+=1
+    return 0
+  fi
+
   if [ ! -L "$dst" ]; then
     note "[not a symlink, kept] $dst"
     C_NOT_A_LINK+=1
@@ -82,8 +94,8 @@ remove_link() {
 }
 
 cleanup_empty_dirs() {
-  # Remove empty subdirs we manage (commands/, agents/, scripts/, skills/) — only if truly empty.
-  for d in commands agents scripts skills; do
+  # Remove empty subdirs we manage (commands/, agents/, scripts/, skills/, rules/) — only if truly empty.
+  for d in commands agents scripts skills rules; do
     local p="$TARGET/$d"
     if [ -d "$p" ] && [ -z "$(ls -A "$p" 2>/dev/null)" ]; then
       if [ "$DRY_RUN" -eq 1 ]; then

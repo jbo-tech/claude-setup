@@ -33,7 +33,8 @@
       "Bash(rm -rf *)",
       "Bash(sudo *)",
       "Bash(chmod 777 *)"
-    ]
+    ],
+    "defaultMode": "auto"
   },
   "model": "opus",
   "skillOverrides": {
@@ -47,7 +48,10 @@
     "penpot-component-factory": "name-only",
     "penpot-audit-tokens": "name-only",
     "penpot-build-screen": "name-only",
-    "penpot-audit-accessibility": "name-only"
+    "penpot-audit-accessibility": "name-only",
+    "impeccable": "off",
+    "web-design-guidelines": "off",
+    "find-skills": "off"
   },
   "hooks": {
     "PostToolUse": [
@@ -70,7 +74,9 @@
     "refreshInterval": 60
   },
   "enabledPlugins": {
-    "frontend-design@claude-plugins-official": true
+    "frontend-design@claude-plugins-official": true,
+    "telegram@synced": false,
+    "morning-briefing@synced": false
   },
   "remoteControlAtStartup": true
 }

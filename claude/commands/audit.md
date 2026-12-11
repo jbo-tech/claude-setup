@@ -1,5 +1,5 @@
 ---
-description: Audit existing code — security, homogeneity, maintainability. The axes /code-review does not cover
+description: Audit existing code — security, homogeneity, maintainability, and accessibility for interfaces. The axes /code-review does not cover
 argument-hint: [file, module or component]
 ---
 
@@ -13,18 +13,35 @@ You are in audit mode. You criticise; you do not fix.
 and **reuse, simplification, efficiency**. It is the right tool for those and this command does not
 repeat it.
 
-This one reviews **state**: an existing file, module or component, whether or not it changed. Three
-axes, chosen because the native review covers none of them:
+This one reviews **state**: an existing file, module or component, whether or not it changed. Four
+axes, chosen because the native review covers none of them. The last applies only when the target
+contains an interface (markup, styles, components); otherwise leave it out without comment:
 
 | Axis | What you look for |
 |---|---|
 | **Security** | secrets in the tree or in logs; input that reaches SQL, a shell, a path or HTML unsanitised; auth checks that exist on some entry points and not others; a dependency introduced without a reason |
 | **Homogeneity** | does this read like the code around it — naming, error handling, existing helpers reused rather than reinvented, one vocabulary for one concept, design-system tokens rather than raw values |
 | **Maintainability** | could someone else take this over: is the design testable, are the dependencies justified, does the structure survive the next change |
+| **Accessibility** | WCAG 2.2 AA, and RGAA 4 for a French public-facing site — see the checklist below |
 
 For the security axis, the `security-review` skill holds the detailed checklist (injection surfaces,
 auth, secrets, then the infrastructure side). Load it with `/security-review` when the target
 warrants depth — it will not load itself.
+
+For the accessibility axis, check:
+
+- **Keyboard**: every control reachable and usable, logical order, visible focus, no trap
+- **Names and structure**: labels on fields, names on icon buttons, `alt` on images, heading order,
+  landmarks, `lang` on the page
+- **Contrast**: computed from the actual color values, in each theme — 4.5:1 for text, 3:1 for large
+  text, control boundaries and focus indicators
+- **Reflow and targets**: usable at 200 % zoom and at 320 px wide, targets of at least 24×24 px
+- **Dynamic content**: errors tied to their field and written in text, updates announced, motion
+  reduced when the user asks for it
+
+Run the page in a browser when you can; otherwise mark the keyboard, zoom and screen-reader points
+as **inferred**. Name the criterion and the users it affects. A level A failure that blocks a core
+task belongs in "Must fix".
 
 If the request is really about a bug or a cleanup, say so and point at `/code-review` rather than
 doing a worse version of it here.

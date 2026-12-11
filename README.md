@@ -19,7 +19,7 @@ cd claude-setup
 ./install.sh -y
 ```
 
-The installer uses **symlinks**, not copies. Editing files in the repo applies immediately to your `~/.claude/` setup — and `git pull` updates everything in place.
+The installer uses **symlinks**, not copies. Editing files in the repo applies immediately to your `~/.claude/` setup — and `git pull` updates everything in place. One exception: `claude/rules/` is **copied**, because Claude Code silently ignores a path-scoped rule behind a symlink. Re-run `./install.sh` after changing a rule.
 
 On conflict (existing file at a target path), the installer asks per file :
 - `[v]iew diff` — show what differs
@@ -84,6 +84,7 @@ claude/
 ├── commands/              # Slash commands
 ├── agents/                # Specialized agents
 ├── skills/                # Skills with templates
+├── rules/                 # Guidance loaded only on matching files (copied, not linked)
 └── scripts/               # Status line and utility scripts
 ```
 
@@ -97,7 +98,7 @@ wrapped — see [What was removed, and where it went](#what-was-removed-and-wher
 | `/scope` | Entry point — what, why, and the success criteria |
 | `/explore [tag]` | Exploration (tags: `technical`, `architecture`, `business`, `user`) |
 | `/decompose` | Break a scope into vertical slices — thin foundation first, then parallel slices |
-| `/audit` | Audit existing code — security, homogeneity, maintainability (the axes `/code-review` does not cover) |
+| `/audit` | Audit existing code — security, homogeneity, maintainability, accessibility of interfaces (the axes `/code-review` does not cover) |
 | `/bootstrap` | Initialize project context (`.claude/context/` + CLAUDE.md) |
 | `/document` | Generate orientation docs (architecture + reference, plus a test protocol when warranted) |
 | `/delegate [--task <type>]` | Delegate a coding task to a cheaper agent CLI |
@@ -165,8 +166,9 @@ claude --agent orchestrator     # no Write/Edit — it cannot implement, by cons
  6. read the diff           always, and never delegated
  7. /code-review            the diff — correctness and cleanup
     /audit                  the state — security, homogeneity, maintainability, when the
-                            slice touches input handling, auth or secrets. Skills do NOT
-                            fire on their own (measured); /audit is what reaches them
+                            slice touches input handling, auth or secrets; accessibility
+                            when it touches an interface. Skills do NOT fire on their own
+                            (measured); /audit is what reaches them
  8. /git-commit [pr]
  9. /document               only if the architecture actually moved
 10. /retro                  defects → ledger → rules, at the right level
@@ -182,9 +184,9 @@ is where each went:
 
 | Removed | Use instead |
 |---|---|
-| `/audit` | **restored 2026-09-30, narrowed.** Deleting it was the one mistake of that round: usage counters later showed 28 invocations, 7th of the whole history. `/code-review` is narrower on two axes — it reviews a *change*, not *state*, and covers correctness and cleanup, not security, homogeneity or maintainability. The new `/audit` owns exactly those three and defers the rest |
+| `/audit` | **restored 2026-09-30, narrowed.** Deleting it was the one mistake of that round: usage counters later showed 28 invocations, 7th of the whole history. `/code-review` is narrower on two axes — it reviews a *change*, not *state*, and covers correctness and cleanup, not security, homogeneity or maintainability. The new `/audit` owns those three, plus accessibility for interfaces since 2026-12-11, and defers the rest |
 | `/audit-ml` | the **`ml-review` skill** — same four checks (leakage, validation, reproducibility, serving), and it routes on the words of the subject instead of waiting to be named |
-| `/audit-accessibility` | the `web-design-guidelines` and `impeccable` skills |
+| `/audit-accessibility` | the accessibility axis of `/audit` for a review, and `claude/rules/accessibility.md` while working: it loads by itself on interface files. The `web-design-guidelines` and `impeccable` skills named here before are `off` in `skillOverrides` since 2026-12-11; delete their line there to reactivate them |
 | `/worktree-setup`, `/worktree-merge` | `builder` runs under `isolation: worktree` — created, merged and cleaned automatically. `EnterWorktree` is native for a single session |
 | `/history` | `claude --resume` |
 | `/git-pr` | folded into `/git-commit pr` |
@@ -317,7 +319,8 @@ The previous `context-bar.sh` (bash/jq) is still available — switch in `settin
 
 - **Model**: opus
 - **Permissions**: 16 allow rules (git, python, pytest, ruff, make, docker, uv, pip, npm, gh…),
-  14 deny rules (`.env` and secret paths, `rm -rf`, `sudo`, `chmod 777`)
+  14 deny rules (`.env` and secret paths, `rm -rf`, `sudo`, `chmod 777`). `defaultMode` is `auto`:
+  a safety classifier approves routine actions instead of asking each time
 - **Ruff hook**: `ruff check --fix` then `ruff format`, on a **`Write` or `Edit`** of a `.py` file.
   The matcher reads the tool name and the path comes from the hook's stdin JSON — it was
   `"Write(*.py)"` until 2026-09-18, a path pattern in a field that matches tool names, so it had
@@ -326,6 +329,8 @@ The previous `context-bar.sh` (bash/jq) is still available — switch in `settin
   `/` menu and stay invocable; only their description leaves the always-loaded listing, which was
   ×1.9 over its budget and is now ×0.60. `penpot-router` deliberately keeps its description — the
   Penpot block in `CLAUDE.md` names it as the dispatcher. Re-check with §A.3c after a kit update.
+  Three unused skills are `off` (2026-12-11): `impeccable`, `web-design-guidelines`, `find-skills`.
+- **`enabledPlugins`**: `telegram` and `morning-briefing`, synced from claude.ai, are disabled.
 - **Status line**: `statusline.py` with 60s refresh interval
 
 ## License

@@ -94,13 +94,7 @@ comments on the message or dramatizes it gets deleted. In practice:
 - After coding: verify it works, then simplify
 - End of session: run /retro
 
-## Status line
-- Two scripts available: `statusline.py` (default, Python) and `context-bar.sh` (legacy, bash)
-- Switch via `statusLine.command` in `settings.json`
-
 ## Delegation
-
-When the user invokes `/delegate` explicitly, the decision is made — delegate, don't re-decide and don't do the task yourself. Refuse only on a hard blocker (no backend available, or the task needs an MCP tool the delegate agent can't call), and say so rather than handling it silently.
 
 When `.claude/delegate-auto` exists in the project root, delegate ALL implementation tasks automatically. Do not ask — decompose, delegate, and review.
 
