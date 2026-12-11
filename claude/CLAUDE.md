@@ -49,6 +49,8 @@
 - Don't "improve" adjacent code unless asked.
 - Match existing style.
 - Remove only what YOUR changes made unused.
+- Before removing or disabling a tool, search for what refers to it and say
+  what stops being covered.
 - Spot unrelated dead code? Mention it — don't delete unprompted.
 
 ### Documentation hygiene

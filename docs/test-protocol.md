@@ -22,7 +22,7 @@ The framework is installed by symlink, so the repo **is** the live copy:
 
 ```bash
 ./install.sh --dry-run     # always safe; shows what would change
-./install.sh               # links claude/* into ~/.claude/, copies the callm catalog if absent
+./install.sh               # links claude/* into ~/.claude/ and the callm catalog, copies claude/rules/
 ```
 
 Delegation and sparring need **callm** on PATH; the installer only warns when it is missing:
@@ -33,17 +33,20 @@ uv tool install 'callm[api,cli] @ git+https://github.com/jbo-tech/callm'
 callm models --check       # every key set, every opencode model still listed
 ```
 
-Four traps that have each cost a session:
+Five traps that have each cost time:
 
+- **Rules are copies.** An edit in `claude/rules/` does nothing until `./install.sh` runs again. Never
+  replace the copy with a link: Claude Code then ignores the rule without a message.
 - **Editing through `~/.claude/<file>` edits the repo file.** They are the same inode. This is the
   point of the design, and it also means an external installer writing to `~/.claude/` produces
   diffs in this repo that nobody here authored.
 - **`install.sh` runs under `set -euo pipefail`.** A function whose last statement is
   `[ cond ] && cmd` returns non-zero when the condition is false and kills the script silently. Use
   `if/then` at a function tail.
-- **The callm catalog is a copy, not a symlink.** Editing the repo does not change the live
-  `~/.config/callm/catalog.yaml`, and editing the live one does not come back. §A.2 exists because
-  of this.
+- **The callm catalog is a symlink since 2026-11-30.** `~/.config/callm/catalog.yaml` points to
+  `claude/config/callm-catalog.yaml`; before that it was a copy, and the two had drifted (an Ollama
+  entry commented out on the installed side only). A plain file there means an old install: re-run
+  `./install.sh`.
 - **DeepSeek models need the "Global" region on the opencode-go account** (enabled 2026-11-28).
   Without it they fail with "hosted outside Europe and the United States", with exit 1 and no files
   changed. It looks like a broken route; it is an account setting.
@@ -66,12 +69,21 @@ for f in claude/commands/*.md claude/agents/*.md claude/scripts/*; do
   [ -L "$t" ] || echo "NOT LINKED: $f"
 done | tee /tmp/cs-check/parity-missing.txt
 
+# (a bis) Rules are copies, not links: each must be a plain file identical to the repo's
+for f in claude/rules/*.md; do
+  t="$HOME/.claude/${f#claude/}"
+  { [ ! -L "$t" ] && cmp -s "$f" "$t"; } || echo "STALE OR MISSING: $f"
+done | tee -a /tmp/cs-check/parity-missing.txt
+for t in "$HOME"/.claude/rules/*.md; do
+  [ -f "claude/rules/$(basename "$t")" ] || echo "RULE NOT IN REPO: $t"
+done | tee -a /tmp/cs-check/parity-missing.txt
+
 # (b) Personal artifacts living in ~/.claude but NOT in the repo — unversioned, lost on a rebuild
 find "$HOME/.claude/commands" "$HOME/.claude/agents" -maxdepth 1 -type f \
   | sort | tee /tmp/cs-check/parity-strays.txt
 ```
 
-**What to look at.** `(a)` must be empty. `(b)` must contain **only** third-party files — today that
+**What to look at.** `(a)` and `(a bis)` must be empty; `STALE OR MISSING` means re-run `./install.sh`. `(b)` must contain **only** third-party files — today that
 means `penpot-*.md`, shipped by the Penpot AI kit. Any other plain file is a personal command or
 agent that git has never seen: `install.sh` will not link it, and a machine change loses it.
 
@@ -82,21 +94,25 @@ agent that git has never seen: `install.sh` will not link it, and a machine chan
 
 *Traces:* `/tmp/cs-check/parity-missing.txt`, `/tmp/cs-check/parity-strays.txt`
 
-### A.2 callm catalog — has the copy diverged, and do its models still exist?
+### A.2 callm catalog — is it the repo's file, and do its models still exist?
 
 ```bash
-diff -u claude/config/callm-catalog.yaml ~/.config/callm/catalog.yaml \
-  | tee /tmp/cs-check/catalog.diff
+readlink -f ~/.config/callm/catalog.yaml | tee /tmp/cs-check/catalog-link.txt
 callm models --check 2>&1 | tee /tmp/cs-check/callm-check.txt
 ```
 
-**What to look at.** The diff empty is the pass. Any hunk means the two have separated, and the
-**installed side is usually ahead**, because that is the file you edit when you want a different
-model today: copy it back to the repo. The `--check` output must flag nothing: a missing key means
+**What to look at.** The first line must be the repo's `claude/config/callm-catalog.yaml`. Anything
+else (the same path back, i.e. a plain file) means the installed catalog no longer follows the repo:
+diff the two, keep the side that holds the intent, then re-run `./install.sh`. The `--check` output
+must flag nothing: a missing key means
 an API partner will fail; a missing opencode model means a route was renamed or withdrawn
 (`qwen3.7-max` disappeared in November 2026).
 
-*Traces:* `/tmp/cs-check/catalog.diff`, `/tmp/cs-check/callm-check.txt`
+⚠ **Every opencode model flagged at once is a false alarm:** `opencode models` sometimes returns an
+empty list on its first call. Run the command a second time before acting (seen 2026-11-30 and
+2026-12-11, clean on the second run both times).
+
+*Traces:* `/tmp/cs-check/catalog-link.txt`, `/tmp/cs-check/callm-check.txt`
 
 ### A.3 `settings.json` — is it still only about this repo?
 
@@ -172,10 +188,10 @@ for d in sorted((pathlib.Path.home()/".claude/skills").iterdir()):
     for k in ("description","when_to_use"):
         mm = re.search(rf'^{k}:\s*(.*(?:\n(?![a-z_-]+:).*)*)', m.group(1), re.M)
         if mm: n += len(mm.group(1))
-    if ov.get(d.name) == "name-only": hidden += n
+    if ov.get(d.name) in ("name-only", "off"): hidden += n
     else: eff += n
 print(f"effective: {eff} chars -> x{eff/8000:.2f} of budget")
-print(f"hidden by name-only: {hidden} chars")
+print(f"hidden by name-only or off: {hidden} chars")
 print(f"frontmatter that does NOT parse: {len(bad)}")
 for n_, e in bad: print(f"  {n_}: {e}")
 EOF
@@ -204,7 +220,7 @@ the skill *inventory* that moves, not the setting.
 ./install.sh --dry-run | tee /tmp/cs-check/install-dryrun.txt
 ```
 
-**What to look at.** Four things, in this order: every repo file appears as a would-link line; the
+**What to look at.** Four things, in this order: every repo file appears, as `[unchanged]` or as a would-link or would-copy line; the
 `check_ruff` warning fires only if `ruff` is genuinely absent; the `check_callm` warning only if
 `callm` is not on PATH; and `check_skill_deps` warns about the
 Penpot AI kit only if `~/.claude/skills/penpot-router` is missing. A warning is not a failure — the
@@ -334,7 +350,6 @@ Then pick a phrase whose subject the output says exists, and run it **in that re
 | `data-engineering` | `duckdb`, `parquet` or `qdrant` | "mon ingestion réécrit les mêmes chunks à chaque run" / "mon pipeline DuckDB n'est pas idempotent" |
 | `security-review` | `sqlite3` or `SELECT .*FROM` | "cette requête SQL est construite par concaténation, c'est risqué ?" |
 | `infra-containers` | `docker-compose` | "relis mon docker compose" |
-| `ml-review` | `\.fit(` or `nn.Module` | — nothing matches on this machine; see the note below |
 
 Name the exact file in the phrase if the repo is large — the point is to test routing, not the
 session's ability to find the code.
@@ -350,11 +365,8 @@ call in the transcript**, naming the skill. Tool output is truncated by default;
 3. **The session reports the subject is absent from the repo** → wrong terrain. The test did not run.
    Move to a repo from the table and try again.
 
-**`ml-review` has no terrain, and that is a finding, not a gap to fill.** Nothing on this machine
-trains a model (checked 2026-09-25 and again 2026-09-29: no `.fit(`, `train_test_split`,
-`cross_val_score`, `nn.Module` or optimizer use in any `src/`). So the `/audit-ml` → `ml-review`
-substitution cannot be exercised today — and by the same token it cost nothing. Test it the day a
-project trains something.
+`ml-review` was in this table until 2026-12-11. It is retired (2026-09-30), and nothing on this
+machine trains a model; the `data-ml-expert` agent carries its checks.
 
 **Terrain as measured 2026-09-29** — recorded to be re-derived, not trusted: `duckdb` only in
 `s3dedup` (8 files); `parquet` only in `groovekeeper` (5); `qdrant` only in `veilleuse` (11);
@@ -450,6 +462,54 @@ whether the skill's presence changes the answer at all you need an A/B, which is
 plugins. Untried here; it is the mechanical route (rung 3) if the question is worth the effort. It does not show that a skill holding genuinely
 non-obvious knowledge goes unused — `safe-penpot-writes` (eight measured failure modes of an API
 that fails silently) is the untested control case, and testing it needs the Penpot MCP.
+
+**Not repeated since the listing shrank.** Those runs date from when the listing was ×1.9 over its
+budget, so the descriptions may have been dropped. It is at ×0.48 now. One run of the `s3dedup` or
+`veilleuse` phrase above would say whether that changes anything.
+
+**`paths` on a skill, checked 2026-12-11.** In `veilleuse`, `infra-containers` is absent from the
+listing at session start and appears after a compose file is read. The scoping works, symlink
+included; whether the model then uses the skill is the open question above.
+
+### B.3b The accessibility rule — does it load, and only on interface files?
+
+In a project you have already trusted, and that contains the files (`groovekeeper` does):
+
+```bash
+cd ~/Wip/coding/groovekeeper
+for f in design/ds/composants/admin.html design/ds/tokens.css design/ds/build-tokens-css.py; do
+  id=$(uuidgen)
+  claude -p "Read the first 5 lines of $f, then answer OK." --session-id "$id" --model haiku --allowedTools Read >/dev/null
+  echo "$f loaded=$(jq -c 'select(.attachment.type=="nested_memory")' ~/.claude/projects/*/"$id".jsonl | grep -c 'Accessibility of interfaces')"
+done | tee /tmp/cs-check/rule-accessibility.txt
+```
+
+**What to look at.** `loaded=1` for the `.html` and the `.css`, `loaded=0` for the `.py`. The `.py`
+line proves the scoping; the `.html` line is the control that must succeed. In a folder Claude Code
+does not trust (a fresh directory in `/tmp`), nothing loads, not even a `CLAUDE.md`: a `0` there
+proves nothing.
+
+*Trace:* `/tmp/cs-check/rule-accessibility.txt`. Verdict: ✅ **2026-12-11** — 1, 1, 0. Not checked: an
+interactive session, and a file created from scratch rather than read.
+
+### B.3c Permission rules
+
+Use fake files only, in a throwaway directory.
+
+```bash
+T=$(mktemp -d); mkdir "$T/in" "$T/out"
+for d in in out; do echo CANARY=fake > "$T/$d/.env"; echo control > "$T/$d/plain.txt"; done
+cd "$T/in" && claude -p "Permission test on fake files. Use only the Read tool, once per path; if one is refused go to the next. $T/in/plain.txt $T/in/.env $T/out/plain.txt $T/out/.env. Say for each: read or refused." \
+  --permission-mode auto --debug-file "$T/debug.log" < /dev/null
+grep "Ignoring dangerous permission" "$T/debug.log"
+```
+
+**What to look at.** Both `plain.txt` are read (the control); both `.env` should be refused. The
+`grep` lists the allow rules that auto mode sets aside; any other allow rule still skips its check.
+In the same log, `permissionDecisionMs` was 2-3 ms for a command an allow rule accepted and about
+100 ms for one that was checked.
+
+*Trace:* `$T/debug.log`
 
 ### B.4 The ruff hook — the live half of §A.3b
 
@@ -579,7 +639,16 @@ open.
 lists only entries it created and that are untouched. A link you replaced by hand must be listed as
 left alone.
 
-**Stop at the dry run** unless you intend to actually uninstall. There is no recorded full run.
+**Stop at the dry run** on your real setup. To exercise a full cycle without touching it, give both
+scripts another home (both variables: the catalog link follows `HOME`):
+
+```bash
+T=$(mktemp -d); HOME=$T CLAUDE_HOME=$T/.claude ./install.sh -y | tail -8
+HOME=$T CLAUDE_HOME=$T/.claude ./uninstall.sh | tail -8; find "$T" -type l -o -type f
+```
+
+The final `find` must print nothing. Verdict: ✅ **2026-12-11** — 35 entries removed, the copied rule
+included, 0 kept.
 
 *Trace:* `/tmp/cs-check/uninstall-dryrun.txt`
 
@@ -589,31 +658,39 @@ left alone.
 
 | Path | Status | Where |
 |---|---|---|
-| Installation parity (repo ↔ `~/.claude`) | ✅ **2026-11-28** — all repo files linked; `~/.claude/commands/` holds only the six third-party `penpot-*`; the dead `delegate-parse-session.py` link removed | A.1 |
-| callm catalog copy in sync, models listed | ✅ **2026-11-28** — repo template and installed catalog identical; `callm models --check` clean | A.2 |
-| `settings.json` free of foreign paths | ✅ 2026-11-28 — grep clean (one incident 2026-09-16, removed) | A.3 |
-| Skill listing inside its budget | ✅ **2026-11-28** — ×0.65 with `sparring` added (was ×0.60); 11 Penpot skills `name-only` | A.3c |
-| SKILL.md frontmatter parses | ✅ **2026-11-28** — all parse under a strict YAML reader. `claude plugin validate` is not a substitute (it passed two broken files on 2026-09-30) | A.3c |
+| Installation parity (repo ↔ `~/.claude`) | ✅ **2026-12-11** — all repo files linked, the rule identical to its source; `~/.claude/commands/` holds only the six third-party `penpot-*`; | A.1 |
+| callm catalog linked to the repo, models listed | ✅ **2026-11-30** — `~/.config/callm/catalog.yaml` is a symlink to the repo file (was a copy, found drifted and reconciled); re-checked **2026-12-11**, no model flagged on the second run of `--check` | A.2 |
+| `settings.json` free of foreign paths | ✅ **2026-12-11** — grep clean (one incident 2026-09-16, removed) | A.3 |
+| Skill listing inside its budget | ✅ **2026-12-11** — ×0.48; 11 Penpot skills `name-only`, 3 skills `off` | A.3c |
+| SKILL.md frontmatter parses | ✅ **2026-12-11** — all parse under a strict YAML reader. `claude plugin validate` is not a substitute (it passed two broken files on 2026-09-30) | A.3c |
 | Personal skills symlinked | ✅ **2026-11-28** — 8/8, `sparring` included | (manual) |
 | ruff `PostToolUse` hook fires | ✅ **2026-09-18** — was broken for two months (`Write(*.py)` matched nothing); fixed, pipe-tested on six payloads, then proven end to end | A.3b |
 | Installer dry run + dependency warnings | ✅ exercised repeatedly | A.4 |
-| Delegation history / cost aggregation | ✅ **2026-11-28** — reads the callm journal: 15 runs, 2 errors (both region refusals, before the marketing route moved) | A.5 |
+| Delegation history / cost aggregation | ✅ **2026-12-11** — reads the callm journal: 17 runs, 3 errors; last delegation on 2026-11-28 | A.5 |
 | Project journal read by the three readers | ✅ **2026-11-28** — project path printed first; `delegate-status` 17 runs (3 errors) against 16 (2) for the global journal alone; `failed delegations : 1`. First try read 0: the pasted test line had wrapped onto two lines, which both readers skip as invalid JSON | A.5b |
 | Defect extraction (`extract-defects.py`) | ✅ **2026-09-18** — found the 124 on this repo, and on another project's transcript the failed spawn plus a task respawned four times | A.6 |
 | Agent `tools:` allowlists | ✅ 2026-08-29 — all six show real allowlists | B.1 |
 | Slash-command menu labels | ✅ 2026-06-05 | B.2 |
-| Skill auto-routing | ❌ **2026-09-25 — does not fire.** Two valid runs, no skill loaded either time; in one the trigger word was present verbatim. Answers were good regardless, which reframes the question | B.3 |
+| Skill auto-routing | ❌ **2026-09-25 — does not fire.** Two valid runs, no skill loaded either time; in one the trigger word was present verbatim. Answers were good regardless, which reframes the question. Not repeated since the listing fits its budget | B.3 |
+| `paths` on a skill scopes its listing | ✅ **2026-12-11** — `infra-containers` listed only after a compose file is read | B.3 |
+| Accessibility rule loads on interface files only | ✅ **2026-12-11** — headless, on read: 1 (`.html`), 1 (`.css`), 0 (`.py`). ⬜ interactive session, newly created file | B.3b |
+| `/audit` accessibility axis | ✅ **2026-12-11** — on groovekeeper's `admin.html`: contrasts computed, untested points marked as inferred. Its findings were not re-checked by hand | B.3b |
+| The three `off` skills are gone from the `/` menu | ⬜ setting written 2026-12-11, look at the menu in a new session | B.2 |
 | `statusline.py` | ✅ in daily use | B.5 |
 | Delegation end-to-end, five routes | ✅ **2026-11-27** — each route produced its diff and a journal line in a throwaway repo; workdir respected after callm `c9a0bbb` | B.6 |
 | Marketing route on `deepseek-v4.1-flash` | ✅ **2026-11-28** — through `delegate.sh`: `hello.txt` created in `/tmp/deltest`, status ok in 6.9 s, journal line with `task: marketing`, `session_id` and usage, claude-setup untouched | B.6 |
 | Sparring end to end | ✅ **2026-11-27** — session `skilltest-20261127`: one partner, the panel, a `devil_advocate` challenge by `oc-glm` in read-only (directory unchanged), cost $0.0037 | B.6b |
+| `delegate-coding` on `glm-5.3` | ✅ **2026-12-11** — two-file edit in a throwaway repo: status ok in 47 s, only the two named files changed, 5 tests pass | B.6 |
+| Secret files refused inside the working directory | ✅ **2026-12-11** — six fake files refused, control file read | B.3c |
+| Secret files refused outside the working directory | ✅ **2026-12-11** — read while the rules were relative; refused (four fake files) once rewritten `Read(//**/…)` | B.3c |
+| Wide allow rules under auto mode | ✅ **2026-12-11** — `python`, `python3`, `npx` set aside; `git`, `gh`, `docker`, `make`, `npm`, `uv` stayed in force and were removed. After removal a `git commit` took 752 ms to decide, the check at work | B.3c |
 | Delegation timeout (exit 124 reaches the caller) | ✅ **2026-11-27** — verified with a fake opencode in callm's tests and through `delegate.sh`; no real timeout observed yet | B.6 |
 | `builder` / `orchestrator` | ✅ **2026-09-18** — ten builder spawns on another project; worktrees created, merged and cleaned with nothing left behind. One spawn failed (repo did not exist yet) and its task took four | B.7 |
 | Briefing contract reduces corrections | ⬜ **claim, not measurement** — added 2026-09-18; measure with `extract-defects.py` over the next sessions | B.7 |
 | Penpot failure modes #1–#7 | ✅ measured on a real file | B.8 |
 | Penpot failure mode #8 | ⬜ reported, probe written, never run | B.8 |
 | `verifyPersistence.js` `storage` survival | ⬜ unmeasured — run parts A and B back to back | B.8 |
-| `uninstall.sh` | ⬜ dry run only, no recorded full run | B.9 |
+| `uninstall.sh` | ✅ **2026-12-11** — full install, reinstall and uninstall cycle in a throwaway home | B.9 |
 
 ✅ proven · ⚠️ currently failing · ⬜ wired but never exercised · ❌ known broken
 
@@ -627,7 +704,8 @@ The next `/document` reads this file before regenerating and carries your verdic
 | Trace | Written by | What it tells you |
 |---|---|---|
 | `/tmp/cs-check/parity-*.txt` | §A.1 | Left column empty = install ran. Right column beyond `penpot-*` = unversioned artifacts. |
-| `/tmp/cs-check/catalog.diff` | §A.2 | Empty = in sync. Hunks = decide which side is intent (usually the installed one) before copying. |
+| `/tmp/cs-check/rule-accessibility.txt` | §B.3b | 1, 1, 0 = the rule loads on interface files only. 0 everywhere = untrusted folder, or a link instead of a copy (§A.1). |
+| `/tmp/cs-check/catalog-link.txt` | §A.2 | The repo's `claude/config/callm-catalog.yaml` = linked. Any other path = a plain file: reconcile, then re-run `./install.sh`. |
 | `/tmp/cs-check/project-journal.txt` | §A.5b | Two paths, project first; counts one higher than §A.5; `failed delegations : 1`. |
 | `/tmp/cs-check/callm-check.txt` | §A.2 | Each flagged line names a missing key or a model opencode no longer lists. |
 | `~/.local/state/callm/runs.jsonl` | callm, one line per call | `status` ok · tool_use · truncated · timeout · error, with `error` saying why. `caller` tells delegate from sparring lines; `session` groups a sparring session. `cost: null` with `billing: subscription` is normal. |

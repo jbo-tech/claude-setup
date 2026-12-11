@@ -19,7 +19,7 @@ Guidance for designing and reviewing open-source data pipelines.
 - Airflow on Astronomer / managed Airflow → `astronomer-data` plugin
 - dbt Core / dbt Fusion → `astronomer-data:cosmos-*` skills
 - Snowflake / Databricks / BigQuery managed warehouses → `astronomer-data`
-- Pure ML/DL code → the `ml-review` skill
+- Pure ML/DL code → the `data-ml-expert` agent
 
 ## When this skill activates
 

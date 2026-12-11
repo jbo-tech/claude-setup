@@ -144,7 +144,7 @@ ran more than an hour** — it is the only step that makes the setup improve ins
 | **A new project** | `/scope` → `/decompose` | foundation in the main session, then slices in parallel | `/git-commit` → `/retro` |
 | **Taking over an existing codebase** | `/document` to understand, then `/bootstrap` | `/audit` on the parts you will have to change | `/retro` |
 | **Exploration / R&D** | plan mode, or `/explore` | conversation, domain agents | `/retro` |
-| **Data / ML** | `/scope` | the `data-engineering` and `ml-review` skills route themselves | `/retro` |
+| **Data / ML** | `/scope` | name the `data-engineering` skill for a pipeline; `@data-ml-expert` to review a model | `/retro` |
 | **This framework** | — | `docs/test-protocol.md` §A | `/document` → `/retro` |
 
 ### The full run — orchestrator-driven
@@ -185,7 +185,7 @@ is where each went:
 | Removed | Use instead |
 |---|---|
 | `/audit` | **restored 2026-09-30, narrowed.** Deleting it was the one mistake of that round: usage counters later showed 28 invocations, 7th of the whole history. `/code-review` is narrower on two axes — it reviews a *change*, not *state*, and covers correctness and cleanup, not security, homogeneity or maintainability. The new `/audit` owns those three, plus accessibility for interfaces since 2026-12-11, and defers the rest |
-| `/audit-ml` | the **`ml-review` skill** — same four checks (leakage, validation, reproducibility, serving), and it routes on the words of the subject instead of waiting to be named |
+| `/audit-ml` | the **`@data-ml-expert` agent** — same four checks (leakage, validation, reproducibility, serving). The `ml-review` skill named here before was retired on 2026-09-30 |
 | `/audit-accessibility` | the accessibility axis of `/audit` for a review, and `claude/rules/accessibility.md` while working: it loads by itself on interface files. The `web-design-guidelines` and `impeccable` skills named here before are `off` in `skillOverrides` since 2026-12-11; delete their line there to reactivate them |
 | `/worktree-setup`, `/worktree-merge` | `builder` runs under `isolation: worktree` — created, merged and cleaned automatically. `EnterWorktree` is native for a single session |
 | `/history` | `claude --resume` |
@@ -193,14 +193,15 @@ is where each went:
 
 **How to run a domain audit now.** Three routes, in increasing weight:
 
-- **A skill** — say what the subject is, and it loads itself: security, ML, data pipelines, infra,
-  accessibility. Nothing to remember.
+- **`/audit`**, or a skill called by name (`/security-review`, `/data-engineering`) — a checklist
+  applied in the current session.
 - **A reviewer agent** — `@data-ml-expert`, `@data-rag-expert`, `@infra-expert`. Read-only, returns
   a verdict. This is the deliberate audit pass.
 - **`/code-review high`** (native) on the diff, for correctness and cleanup at depth.
 
-A skill beats a command here for one reason: **a command has to be remembered, a skill fires on the
-words you were already typing.**
+**Name the skill you want**: skills did not fire on the words of a request when this was measured.
+What does load without being named is tied to a file type: `infra-containers` becomes available once
+a container file is read, and the accessibility rule loads on interface files.
 
 ## Agents
 
@@ -276,7 +277,7 @@ This setup is **intentionally minimal**. Many workflows are already covered by p
 | Designing in Penpot | `safe-penpot-writes` (the write path only) | `penpot-ai-kit` (`penpot-*`, 12 skills) |
 | Delegate to cheaper models | `/delegate` + `/delegate-on` | `vibe-skill` (Mistral Vibe) |
 
-What this setup **adds** : the `/scope` → `/goal` handoff with structured success criteria, auto-delegation to task-specialized cheaper models via `/delegate` (5 backends, automatic `--task` routing), open-source-focused `data-engineering` and `infra-containers` skills, the `creative-director` agent, and `safe-penpot-writes` — the one Penpot concern the official kit
+What this setup **adds** : the `/scope` → `/goal` handoff with structured success criteria, auto-delegation to task-specialized cheaper models via `/delegate` (one backend, five routes picked by `--task`), open-source-focused `data-engineering` and `infra-containers` skills, the `creative-director` agent, and `safe-penpot-writes` — the one Penpot concern the official kit
 does not cover. Everything else is delegated.
 
 ### Recommended companions
@@ -318,8 +319,9 @@ The previous `context-bar.sh` (bash/jq) is still available — switch in `settin
 ### settings.json
 
 - **Model**: opus
-- **Permissions**: 16 allow rules (git, python, pytest, ruff, make, docker, uv, pip, npm, gh…),
-  14 deny rules (`.env` and secret paths, `rm -rf`, `sudo`, `chmod 777`). `defaultMode` is `auto`:
+- **Permissions**: 8 allow rules (`Read`, `Write`, python, pytest, ruff, duckdb, npx), 11 deny
+  rules (`.env` and secret paths anywhere on disk, written `Read(//**/…)`, plus `rm -rf`, `sudo`,
+  `chmod 777`). `defaultMode` is `auto`:
   a safety classifier approves routine actions instead of asking each time
 - **Ruff hook**: `ruff check --fix` then `ruff format`, on a **`Write` or `Edit`** of a `.py` file.
   The matcher reads the tool name and the path comes from the hook's stdin JSON — it was
